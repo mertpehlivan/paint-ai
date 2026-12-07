@@ -1,0 +1,13 @@
+{
+  "model": "eleven_multilingual_v2",
+  "voices": {
+    "Anlatıcı": "VOICE_ID_ANLATICI",
+    "Kahraman": "VOICE_ID_KAHRAMAN"
+  },
+  "settings": {"stability": 0.5, "similarity_boost": 0.75, "style": 0.1, "speed": 0.95},
+  "lines": [
+    {"id": "l01", "speaker": "Anlatıcı", "text": "Açılış cümlesi: mekânı ve zamanı kur.", "pause_after": 0.8},
+    {"id": "l02", "speaker": "Kahraman", "text": "Kahramanın ilk repliği.", "mouth": "kahraman-agiz", "mouth_closed": "kahraman-agiz-kapali"},
+    {"id": "l03", "speaker": "Anlatıcı", "text": "Kapanış: açılışı yankılayan cümle."}
+  ]
+}

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: minyatur-tek-resim
+expected_outcome: |
+  Bir SVG (veya SVG üreten Python dosyası) ve render edilmiş PNG üretilir. Çizim minyatür kurallarına uyar
+  (düz perspektif, gölgesiz saf renkler, altın/çerçeve, desenli kumaş, figür hiyerarşisi). Claude PNG'ye
+  en az iki kez bakıp somut kusurları düzeltir ve teslimde kalan zayıf noktaları söyler.

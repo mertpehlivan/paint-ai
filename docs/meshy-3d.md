@@ -6,6 +6,54 @@ Bu belge paint-ai'ye eklenecek "3D film" modülünün başvuru kaynağıdır. Me
 
 ---
 
+<!-- toc -->
+## İçindekiler
+
+- [1. Meshy nedir](#1-meshy-nedir)
+- [2. Kurulum](#2-kurulum)
+  - [2.1 Kullanıcının verdiği kurulum sayfası ne yapıyor?](#21-kullanıcının-verdiği-kurulum-sayfası-ne-yapıyor)
+  - [2.2 API anahtarı ve ortam değişkeni](#22-api-anahtarı-ve-ortam-değişkeni)
+  - [2.3 Diğer kurulum yolları (bilgi için)](#23-diğer-kurulum-yolları-bilgi-için)
+  - [2.4 Claude için zorunlu onay kuralları](#24-claude-için-zorunlu-onay-kuralları)
+- [3. API / MCP referansı](#3-api--mcp-referansı)
+  - [3.1 Uç listesi](#31-uç-listesi)
+  - [3.2 Kredi maliyetleri](#32-kredi-maliyetleri)
+  - [3.3 Text to 3D parametreleri (v2, tek çağrı)](#33-text-to-3d-parametreleri-v2-tek-çağrı)
+  - [3.4 Image to 3D](#34-image-to-3d)
+  - [3.5 Retexture](#35-retexture)
+  - [3.6 Remesh](#36-remesh)
+  - [3.7 Rigging](#37-rigging)
+  - [3.8 Animasyon kütüphanesi ve Animation](#38-animasyon-kütüphanesi-ve-animation)
+  - [3.9 Görev yaşam döngüsü, takip ve indirme](#39-görev-yaşam-döngüsü-takip-ve-indirme)
+  - [3.10 Rate limit ve hatalar](#310-rate-limit-ve-hatalar)
+  - [3.11 MCP araçları ve CLI komutları](#311-mcp-araçları-ve-cli-komutları)
+- [4. Karakter iş akışı](#4-karakter-iş-akışı)
+- [5. 3D film hattı](#5-3d-film-hattı)
+  - [5.1 Mimari](#51-mimari)
+  - [5.2 Headless Chromium'da WebGL](#52-headless-chromiumda-webgl)
+  - [5.3 Deterministik animasyon](#53-deterministik-animasyon)
+  - [5.4 Kamera ve ışık reçeteleri](#54-kamera-ve-ışık-reçeteleri)
+  - [5.5 paint-ai 2D stilleriyle eşleştirme](#55-paint-ai-2d-stilleriyle-eşleştirme)
+  - [5.6 Kare yakalama ve ffmpeg](#56-kare-yakalama-ve-ffmpeg)
+  - [5.7 ElevenLabs sesi ve lip-sync sınırları](#57-elevenlabs-sesi-ve-lip-sync-sınırları)
+  - [5.8 Alternatif: Blender CLI](#58-alternatif-blender-cli)
+- [6. Sorun giderme](#6-sorun-giderme)
+- [7. Kaynaklar](#7-kaynaklar)
+- [8. film3d.py referansı](#8-film3dpy-referansı)
+  - [8.1 Mimari notları (§5'ten farklar)](#81-mimari-notları-5ten-farklar)
+  - [8.2 CLI seçenekleri](#82-cli-seçenekleri)
+  - [8.3 Üst düzey alanlar](#83-üst-düzey-alanlar)
+  - [8.4 `models[]`, `clips[]` ve model `tracks`](#84-models-clips-ve-model-tracks)
+  - [8.5 `camera`](#85-camera)
+  - [8.6 Ortam ön ayarları ve `lights`](#86-ortam-ön-ayarları-ve-lights)
+  - [8.7 `style`](#87-style)
+  - [8.8 `ground` ve `fog`](#88-ground-ve-fog)
+  - [8.9 `backgroundSvg` ve `overlaySvg`: 2D minyatür ile 3D karakteri karıştırma](#89-backgroundsvg-ve-overlaysvg-2d-minyatür-ile-3d-karakteri-karıştırma)
+  - [8.10 Meshy çıktısıyla örnek](#810-meshy-çıktısıyla-örnek)
+  - [8.11 Sınırlar](#811-sınırlar)
+  - [8.12 Sorun giderme (film3d.py)](#812-sorun-giderme-film3dpy)
+<!-- /toc -->
+
 ## 1. Meshy nedir
 
 Meshy (meshy.ai) metinden ya da görselden 3D model üreten bir servistir. REST API, CLI, MCP sunucusu ve web uygulamasıyla kullanılır. Film modülü için önemli yetenekleri şunlar:

@@ -41,8 +41,22 @@ A_POSE_HINT = "full body, single character, A-pose, arms held away from the body
 
 
 # --- HTTP -------------------------------------------------------------------
+
+def env_key(name):
+    """Ortam değişkeni; Windows'ta oturumdan sonra kaydedilmişse kullanıcı ortamından (HKCU) da okur."""
+    v = os.environ.get(name)
+    if not v and sys.platform == "win32":
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as k:
+                v = winreg.QueryValueEx(k, name)[0]
+        except OSError:
+            v = None
+    return v or None
+
+
 def key():
-    k = os.environ.get("MESHY_API_KEY")
+    k = env_key("MESHY_API_KEY")
     if not k:
         sys.exit("MESHY_API_KEY tanımlı değil (meshy.ai/developers/keys, Pro plan gerekir).")
     return k

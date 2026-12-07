@@ -1,0 +1,31 @@
+{
+ "title": "{{TITLE}}",
+ "notes": "build.py bu dosyadan spec3d.json üretir. Model: Meshy çıktısı (meshy-models/<ad>/animation_glb.glb) ya da ücretsiz CC0 model. Klip ve materyal adları: film3d.py --list-clips <glb>.",
+ "fps": {{FPS}},
+ "duration": "@end+3",
+ "size": [{{WIDTH_OUT}}, {{HEIGHT_OUT}}],
+ "environment": "toon",
+ "style": {"shading": "toon", "toonSteps": 3, "outline": {"thickness": 0.004, "color": "#1a120c"}},
+ "ground": {"type": "solid", "color": "#e2c294", "radius": 60},
+ "models": [
+  {
+   "id": "kahraman",
+   "file": "https://threejs.org/examples/models/gltf/RobotExpressive/RobotExpressive.glb",
+   "materials": {},
+   "clips": [
+    {"name": "Idle", "t0": 0, "t1": "@l02", "fadeOut": 0.4},
+    {"name": "Wave", "t0": "@l02-0.4", "t1": "@l02.end", "fadeIn": 0.4, "fadeOut": 0.4},
+    {"name": "Dance", "t0": "@l02.end-0.4", "t1": "@end+3", "fadeIn": 0.4}
+   ]
+  }
+ ],
+ "camera": {
+  "fov": 35,
+  "orbit": {"center": [0, 2.6, 0], "radius": 15, "radiusEnd": 12, "height": 0.8, "startDeg": -30, "endDeg": 35, "t0": 0, "t1": "@end+3", "ease": "easeInOutSine"}
+ },
+ "titles": [
+  {"t0": 0.5, "t1": 4.5, "text": "{{TITLE}}", "pos": "top", "size": 0.08}
+ ],
+ "music": {"file": "ses/muzik.mp3", "volume": 0.25, "fadeIn": 1.5, "fadeOut": 2.5},
+ "fade": {"in": 0.6, "out": 1.0}
+}

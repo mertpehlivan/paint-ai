@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: kisa-belgesel-film
+expected_outcome: |
+  Önce TREATMENT.md ve çekim listesi yazılır; sonra katmanlı SVG sahne, dialog.json, ses (anahtar yoksa
+  dry-run ve bunu açıkça söyleme), spec ve film.py ile MP4 üretilir. Önizleme/kontakt sayfası kontrol edilir,
+  suluboya teknikleri (yarı saydam çoklu yıkama, beyaz kâğıt) kullanılır, süre ~20 sn olur, CREDITS yazılır.

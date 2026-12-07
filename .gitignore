@@ -7,3 +7,9 @@ __pycache__/
 *.pyc
 .DS_Store
 Thumbs.db
+
+# önizleme çıktıları
+*.preview.gif
+*.sheet.png
+*.strip.png
+*.check.png

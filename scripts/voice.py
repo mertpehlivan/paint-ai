@@ -47,8 +47,22 @@ CHARS_PER_SEC = 12.5  # dry-run konuşma hızı tahmini
 
 
 # --- HTTP -------------------------------------------------------------------
+
+def env_key(name):
+    """Ortam değişkeni; Windows'ta oturumdan sonra kaydedilmişse kullanıcı ortamından (HKCU) da okur."""
+    v = os.environ.get(name)
+    if not v and sys.platform == "win32":
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as k:
+                v = winreg.QueryValueEx(k, name)[0]
+        except OSError:
+            v = None
+    return v or None
+
+
 def api_key():
-    k = os.environ.get("ELEVENLABS_API_KEY")
+    k = env_key("ELEVENLABS_API_KEY")
     if not k:
         sys.exit("ELEVENLABS_API_KEY tanımlı değil. Anahtarı ortam değişkenine koy ya da --dry-run kullan.")
     return k
@@ -86,6 +100,37 @@ def words_from_alignment(al):
     if cur:
         words.append({"word": cur, "start": round(start, 3), "end": round(end, 3)})
     return words
+
+
+def srt_time(s):
+    ms = int(round(s * 1000))
+    return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
+
+
+def srt_cues(words, t0, max_chars=84, min_dur=1.8):
+    """Kelime zamanlarından ≤84 karakterlik (2×42) altyazı parçaları üretir."""
+    cues, cur = [], []
+    for w in words:
+        if cur and len(" ".join(x["word"] for x in cur + [w])) > max_chars:
+            cues.append(cur)
+            cur = []
+        cur.append(w)
+        if w["word"][-1:] in ".!?…" and len(" ".join(x["word"] for x in cur)) > 20:
+            cues.append(cur)
+            cur = []
+    if cur:
+        cues.append(cur)
+    out = []
+    for c in cues:
+        text = " ".join(x["word"] for x in c)
+        if len(text) > 42:  # iki satıra böl, ortaya en yakın boşluktan
+            mid = min((i for i, ch in enumerate(text) if ch == " "), key=lambda i: abs(i - len(text) / 2))
+            text = text[:mid] + "\n" + text[mid + 1:]
+        out.append([t0 + c[0]["start"], t0 + c[-1]["end"], text])
+    for i, cue in enumerate(out):  # okuma süresi: en az 1.8 sn (sonraki parçaya çarpmadan)
+        limit = out[i + 1][0] - 0.05 if i + 1 < len(out) else cue[0] + 99
+        cue[1] = min(max(cue[1] + 0.6, cue[0] + min_dur), limit)
+    return out
 
 
 def fake_alignment(text):
@@ -176,7 +221,7 @@ def cmd_tts(a):
         print(f"{total_chars} karakter harcanacak (kalan {rem}).")
 
     t = a.start
-    manifest, audio, lipsync, subs = [], [], [], []
+    manifest, audio, lipsync, subs, cues = [], [], [], [], []
     for i, line in enumerate(lines):
         lid = line.get("id", f"l{i + 1:02d}")
         mp3, js = out / f"{lid}.mp3", out / f"{lid}.json"
@@ -207,13 +252,16 @@ def cmd_tts(a):
             lipsync.append({"layer": line["mouth"], "closed": line.get("mouth_closed"),
                             "alignment": str(js.as_posix()), "t": round(t, 3)})
         subs.append({"from": str(js.as_posix()), "t": round(t, 3), "speaker": line.get("speaker")})
+        cues.extend(srt_cues(words, t))
         print(f"{lid}: {dur:5.2f} sn @ {t:6.2f}  {line.get('speaker', '')}: {line['text'][:50]}")
         t += dur + line.get("pause_after", a.gap)
 
     (out / "manifest.json").write_text(json.dumps({"total": round(t, 3), "lines": manifest}, ensure_ascii=False, indent=2), encoding="utf-8")
     (out / "film-audio.json").write_text(json.dumps({"audio": audio, "lipsync": lipsync, "subtitles": subs},
                                                     ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"Toplam ~{t:.2f} sn. {out / 'film-audio.json'} içeriğini film spec'ine ekle.")
+    (out / "film.srt").write_text("\n".join(f"{i}\n{srt_time(a)} --> {srt_time(b)}\n{txt}\n"
+                                            for i, (a, b, txt) in enumerate(cues, 1)), encoding="utf-8")
+    print(f"Toplam ~{t:.2f} sn. {out / 'film-audio.json'} içeriğini film spec'ine ekle. Altyazı: {out / 'film.srt'}")
 
 
 def cmd_sfx(a):

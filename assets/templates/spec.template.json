@@ -1,0 +1,29 @@
+{
+ "title": "{{TITLE}}",
+ "notes": "build.py bu dosyadan spec.json üretir: '@l02', '@l02.end', '@l02+0.5', '@end' gibi zamanlar ses/manifest.json'a göre saniyeye çevrilir; ses blokları (audio/lipsync/subtitles) otomatik eklenir.",
+ "svg": "scene.svg",
+ "fps": {{FPS}},
+ "duration": "@end+3",
+ "size": [{{WIDTH_OUT}}, {{HEIGHT_OUT}}],
+ "fit": "cover",
+ "defaultEase": "easeInOut",
+ "camera": [
+  {"t": 0, "view": [0, 0, {{WIDTH}}, {{VIEW_H}}]},
+  {"t": "@l01.end", "view": [{{W10}}, {{H10}}, {{W80}}, {{VIEW_H80}}]},
+  {"t": "@l02-0.2", "view": [{{W25}}, {{H25}}, {{W50}}, {{VIEW_H50}}]},
+  {"t": "@end+3", "view": [0, 0, {{WIDTH}}, {{VIEW_H}}]}
+ ],
+ "tracks": {
+  "kahraman-kol": [
+   {"t": "@l02", "rotate": 0}, {"t": "@l02+0.4", "rotate": -12}, {"t": "@l02+0.8", "rotate": 18, "ease": "easeOutBack"}, {"t": "@l02+1.3", "rotate": 0}
+  ]
+ },
+ "loops": [
+  {"layer": "kahraman-goz", "type": "blink", "every": 3.7, "offset": 1.1, "jitter": 0.8}
+ ],
+ "titles": [
+  {"t0": 0.5, "t1": 4.5, "text": "{{TITLE}}", "pos": "lower-third", "bg": "rgba(20,15,10,0.55)"}
+ ],
+ "music": {"file": "ses/muzik.mp3", "volume": 0.25, "fadeIn": 1.5, "fadeOut": 2.5},
+ "fade": {"in": 0.8, "out": 1.0}
+}

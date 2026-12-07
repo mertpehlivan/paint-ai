@@ -16,6 +16,22 @@ Gerekenler: Python 3.9+, `playwright` ve bir Chromium (`python -m playwright ins
 
 ---
 
+<!-- toc -->
+## İçindekiler
+
+- [1. İş akışı (storyboard → shot list → spec)](#1-iş-akışı-storyboard--shot-list--spec)
+- [2. Animasyonun 12 ilkesi → spec karşılıkları](#2-animasyonun-12-ilkesi--spec-karşılıkları)
+- [3. SVG'yi animasyona hazırlamak](#3-svgyi-animasyona-hazırlamak)
+- [4. Spec referansı (bütün alanlar)](#4-spec-referansı-bütün-alanlar)
+- [5. Kamera tarifleri](#5-kamera-tarifleri)
+- [6. Hareket tarifleri](#6-hareket-tarifleri)
+- [7. Ses: TTS, ElevenLabs, müzik](#7-ses-tts-elevenlabs-müzik)
+- [8. Kontrol ve kalite](#8-kontrol-ve-kalite)
+- [9. Sorun giderme](#9-sorun-giderme)
+- [10. Teknik notlar](#10-teknik-notlar)
+- [Kaynaklar](#kaynaklar)
+<!-- /toc -->
+
 ## 1. İş akışı (storyboard → shot list → spec)
 
 1. **Hikâye tek cümle:** kim, ne istiyor, ne oluyor. 10–30 saniyelik bir film için 2–5 plan yeter.

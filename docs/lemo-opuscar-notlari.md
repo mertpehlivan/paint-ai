@@ -9,6 +9,24 @@ Kaynak: **Lemo-Opuscar by Lemomo (LemoLab)** — <https://github.com/lemomo-ai/l
 
 ---
 
+<!-- toc -->
+## İçindekiler
+
+- [1. Proje nedir?](#1-proje-nedir)
+- [2. Mimari ve dosya yapısı (`main`)](#2-mimari-ve-dosya-yapısı-main)
+- [3. İş akışı (adım adım)](#3-iş-akışı-adım-adım)
+- [4. Teknik hat: "resim zamanın fonksiyonudur"](#4-teknik-hat-resim-zamanın-fonksiyonudur)
+- [5. Yönetmenlik kuralları (DIRECTOR.md'den damıtılmış)](#5-yönetmenlik-kuralları-directormdden-damıtılmış)
+- [6. Stil promptu şablonu (11 bölüm)](#6-stil-promptu-şablonu-11-bölüm)
+- [7. Çizim stillerinden SVG'ye taşınabilecek teknikler](#7-çizim-stillerinden-svgye-taşınabilecek-teknikler)
+- [8. Öz-eleştiri / kalite kontrol döngüsü](#8-öz-eleştiri--kalite-kontrol-döngüsü)
+- [9. Kullanıcının kendi stili akışı (MY-STYLES)](#9-kullanıcının-kendi-stili-akışı-my-styles)
+- [10. Dallar arasındaki fark](#10-dallar-arasındaki-fark)
+- [11. Lisans ve atıf](#11-lisans-ve-atıf)
+- [12. paint-ai'ye eklenecekler](#12-paint-aiye-eklenecekler)
+- [13. Alınmayacak / bize uymayanlar](#13-alınmayacak--bize-uymayanlar)
+<!-- /toc -->
+
 ## 1. Proje nedir?
 
 - Claude Code için bir **"kodla film yapma" stil kütüphanesi + skill/plugin**. 15 kategoride **99 film stili** var

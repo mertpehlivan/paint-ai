@@ -54,7 +54,15 @@ Anahtarları **ortam değişkeninde** tut, asla repo'ya yazma:
 [Environment]::SetEnvironmentVariable("MESHY_API_KEY", "<anahtar>", "User")
 ```
 
-Anahtar yoksa da her şey çalışır: ses komutlarında `--dry-run` yer tutucu ses ve tahmini zamanlama üretir.
+`FREESOUND_API_KEY` (isteğe bağlı) Freesound aramasını açar; Openverse ve Wikimedia anahtar istemez.
+
+Anahtar yoksa da her şey çalışır: ses komutlarında `--dry-run` yer tutucu ses ve tahmini zamanlama üretir, 3D'de ücretsiz CC0 modeller kullanılır.
+
+Kurulumu kontrol et:
+
+```powershell
+python scripts/doctor.py
+```
 
 ## Kullanım
 
@@ -73,15 +81,23 @@ Doğrudan `/paint-ai` yazarak da çağırabilirsin.
 ### Scriptleri elle çalıştırmak
 
 ```powershell
-# SVG -> PNG
-python scripts/render.py sahne.svg sahne.png --scale 2
+# Yeni proje iskeleti (TREATMENT, SHOTLIST, scene.py, dialog.json, spec şablonu, build.py)
+python scripts/new_project.py filmim --type film --title "Kayıp Kalem" --duration "90 sn"
+
+# SVG -> PNG (+ --check: gri ton / 3 değer / küçük resim öz-eleştiri sayfası)
+python scripts/render.py sahne.svg sahne.png --scale 2 --check
 
 # Ses (ElevenLabs)
 python scripts/voice.py quota
 python scripts/voice.py voices --language tr
-python scripts/voice.py tts dialog.json --out ses          # --dry-run: anahtarsız deneme
+python scripts/voice.py tts dialog.json --out ses          # --dry-run: anahtarsız deneme; ses/film.srt de yazılır
 python scripts/voice.py sfx "kılıç şakırtısı" --duration 2 --out ses/kilic.mp3
 python scripts/voice.py music "hüzünlü ney taksimi" --length 30 --instrumental --out ses/muzik.mp3
+
+# Açık lisanslı ses efekti / müzik (indirme CREDITS'e kaydedilir)
+python scripts/sounds.py search "rain on roof" --type sfx --license commercial
+python scripts/sounds.py get openverse:<id> --out ses/yagmur.mp3
+python scripts/sounds.py add-local ses/whoosh.mp3 --source pixabay --url <sayfa> --title "Whoosh"
 
 # 3D (Meshy) — kredi harcayan komutlar önce maliyeti yazar, --yes ile onaylanır
 python scripts/meshy.py balance
@@ -107,8 +123,11 @@ brief + araştırma ─► kompozisyon/değer planı ─► Python üretici → 
         ▲                                                                   │
         └──────────── eleştir: anatomi · okunabilirlik · katman · değer ◄───┘
                                          │ (film istenirse)
-TREATMENT.md ─► dialog.json ─► voice.py (ElevenLabs) ─► spec.json ─► film.py --preview ─► film.mp4
+new_project.py ─► TREATMENT.md ─► SHOTLIST.md ─► dialog.json ─► voice.py (ses + zamanlar)
+   ─► spec.template.json (@l02 gibi sese bağlı zamanlar) ─► build.py --preview ─► tek düzeltme ─► film.mp4 + .srt
 ```
+
+Skill'in kendisini geliştirmek için: [assets/prompts/skill-gelistirme.md](assets/prompts/skill-gelistirme.md) (skill mimarı + film yönetmeni yöntemiyle teşhis → yeniden inşa → doğrulama). Test senaryoları `evals/` klasöründe.
 
 ## Dokümanlar
 
@@ -116,8 +135,10 @@ TREATMENT.md ─► dialog.json ─► voice.py (ElevenLabs) ─► spec.json �
 |---|---|
 | [SKILL.md](SKILL.md) | Claude'un izlediği talimatlar (iş akışı, kurallar) |
 | [docs/cizim-turleri.md](docs/cizim-turleri.md) | Temel ilkeler (kompozisyon, değer, renk, perspektif, figür, ışık) + 32 üslup kartı + SVG zanaatı |
+| [docs/yonetmenlik.md](docs/yonetmenlik.md) | Sinema dili: çekim boyutları, kamera hareketi, ışık-renk senaryosu, tempo, kurgu, ses tasarımı |
 | [docs/film-yapimi.md](docs/film-yapimi.md) | Animasyon ilkeleri → kod, spec formatının tamamı, kamera tarifleri, geçişler, ses |
 | [docs/elevenlabs.md](docs/elevenlabs.md) | Ses: kurulum, modeller, diyalog dosyası, dudak senkronu, maliyet |
+| [docs/ses-kutuphaneleri.md](docs/ses-kutuphaneleri.md) | Açık ses efekti ve müzik platformları (Pixabay, Freesound, Openverse...), lisanslar, atıf |
 | [docs/meshy-3d.md](docs/meshy-3d.md) | 3D: Meshy ile karakter/rig/animasyon, three.js film hattı |
 | [docs/lemo-opuscar-notlari.md](docs/lemo-opuscar-notlari.md) | Lemo-Opuscar'dan alınan yönetmenlik dersleri |
 
@@ -126,18 +147,22 @@ TREATMENT.md ─► dialog.json ─► voice.py (ElevenLabs) ─► spec.json �
 ```
 paint-ai/
 ├── SKILL.md
-├── scripts/  render.py · film.py · film3d.py · voice.py · meshy.py
-├── docs/     cizim-turleri.md · film-yapimi.md · elevenlabs.md · meshy-3d.md · lemo-opuscar-notlari.md
+├── scripts/  doctor.py · new_project.py · render.py · film.py · film3d.py · voice.py · sounds.py · meshy.py
+├── docs/     cizim-turleri.md · yonetmenlik.md · film-yapimi.md · elevenlabs.md · ses-kutuphaneleri.md · meshy-3d.md · lemo-opuscar-notlari.md
+├── assets/   templates/ (proje iskeleti) · prompts/skill-gelistirme.md
+├── evals/    test senaryoları
 └── examples/
     ├── devsirme/   devsirme.py · devsirme.svg/png · dialog.json · build.py · spec.json · devsirme.mp4
     ├── film-demo/  scene.svg · spec.json · demo.mp4
-    └── film3d-demo/ spec3d.json · demo3d.mp4
+    ├── film3d-demo/ spec3d.json · demo3d.mp4
+    └── hero-dance/ spec3d.json · hero.mp4 (ücretsiz CC0 model, 3D dans)
 ```
 
 ## Maliyet ve güvenlik
 
 - ElevenLabs ve Meshy kredi harcar. Skill her krediyle çalışan adımdan önce **maliyeti söyler ve onay ister**; kota yetmezse durur, satın alma yapmaz.
 - Anahtarlar yalnız ortam değişkeninde; `.gitignore` `.env`'i dışlar.
+- Hazır ses dosyaları kullanıcı onayıyla indirilir; varsayılan lisans süzgeci yalnız ticari kullanıma izin verenleri (CC0, CC BY, CC BY-SA) geçirir ve her dosya `CREDITS.md`'ye yazılır.
 - Gerçek kişilerin sesini/görüntüsünü taklit etmez; tarihî konuları belgesel ölçülülükle anlatır.
 
 ## Teşekkür ve lisans

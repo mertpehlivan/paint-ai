@@ -8,6 +8,65 @@ Bu belge, SVG kodunu elle yazıp PNG'ye render ederek resim yapan bir yapay zek�
 
 Belgede verilen hex kodları, tarihî pigmentlerin ve tipik örneklerin **yaklaşık** dijital karşılıklarıdır; birebir müze ölçümü değildir. Oranlar ve "kurallar" ise başlangıç noktasıdır: önce kuralı uygula, sonra bilinçli olarak boz.
 
+<!-- toc -->
+## İçindekiler
+
+  - [0. Önerilen çalışma akışı](#0-önerilen-çalışma-akışı)
+- [BÖLÜM A — TEMELLER](#bölüm-a--temeller)
+  - [A1. Kompozisyon](#a1-kompozisyon)
+  - [A2. Değer yapısı (açık–koyu planı)](#a2-değer-yapısı-açıkkoyu-planı)
+  - [A3. Renk teorisi](#a3-renk-teorisi)
+  - [A4. Perspektif](#a4-perspektif)
+  - [A5. Figür çizimi](#a5-figür-çizimi)
+  - [A6. Işık ve gölge](#a6-işık-ve-gölge)
+  - [A7. Kenarlar: sert, yumuşak, kayıp](#a7-kenarlar-sert-yumuşak-kayıp)
+  - [A8. Doku ve desen](#a8-doku-ve-desen)
+  - [A9. Tek karede hikâye anlatımı](#a9-tek-karede-hikâye-anlatımı)
+- [BÖLÜM B — ÜSLUP KATALOĞU](#bölüm-b--üslup-kataloğu)
+  - [B1. Osmanlı minyatürü (nakış)](#b1-osmanlı-minyatürü-nakış)
+  - [B2. İran (Pers) minyatürü](#b2-iran-pers-minyatürü)
+  - [B3. Osmanlı çinisi (İznik)](#b3-osmanlı-çinisi-iznik)
+  - [B4. Ebru (Türk kâğıt marmorlaması)](#b4-ebru-türk-kâğıt-marmorlaması)
+  - [B5. Japon ukiyo-e (ahşap baskı)](#b5-japon-ukiyo-e-ahşap-baskı)
+  - [B6. Mürekkep yıkama (Çin shuimohua / Japon sumi-e)](#b6-mürekkep-yıkama-çin-shuimohua--japon-sumi-e)
+  - [B7. Suluboya](#b7-suluboya)
+  - [B8. Yağlıboya ve impasto](#b8-yağlıboya-ve-impasto)
+  - [B9. Empresyonizm](#b9-empresyonizm)
+  - [B10. Puantilizm (Neo-empresyonizm, divizyonizm)](#b10-puantilizm-neo-empresyonizm-divizyonizm)
+  - [B11. Kübizm](#b11-kübizm)
+  - [B12. Art Nouveau](#b12-art-nouveau)
+  - [B13. Art Deco](#b13-art-deco)
+  - [B14. Bauhaus / geometrik modernizm](#b14-bauhaus--geometrik-modernizm)
+  - [B15. Pop art](#b15-pop-art)
+  - [B16. Çizgi roman / bande dessinée (ligne claire)](#b16-çizgi-roman--bande-dessinée-ligne-claire)
+  - [B17. Manga / anime cel shading](#b17-manga--anime-cel-shading)
+  - [B18. Flat vector / kurumsal illüstrasyon (Corporate Memphis dahil)](#b18-flat-vector--kurumsal-illüstrasyon-corporate-memphis-dahil)
+  - [B19. İzometrik illüstrasyon](#b19-izometrik-illüstrasyon)
+  - [B20. Piksel art](#b20-piksel-art)
+  - [B21. Low-poly](#b21-low-poly)
+  - [B22. Gravür / çizgi işçiliği (hatching, engraving)](#b22-gravür--çizgi-işçiliği-hatching-engraving)
+  - [B23. Karakalem / kömür eskiz](#b23-karakalem--kömür-eskiz)
+  - [B24. Pastel / mum boya (crayon)](#b24-pastel--mum-boya-crayon)
+  - [B25. Vitray (stained glass)](#b25-vitray-stained-glass)
+  - [B26. Mozaik](#b26-mozaik)
+  - [B27. Kâğıt kesme / kolaj](#b27-kâğıt-kesme--kolaj)
+  - [B28. Çocuk kitabı illüstrasyonu](#b28-çocuk-kitabı-illüstrasyonu)
+  - [B29. Sinematik konsept sanat / matte painting](#b29-sinematik-konsept-sanat--matte-painting)
+  - [B30. Siluet ve gölge oyunu (Karagöz)](#b30-siluet-ve-gölge-oyunu-karagöz)
+  - [B31. Retro afiş / propaganda afişi](#b31-retro-afiş--propaganda-afişi)
+  - [B32. Vaporwave / synthwave](#b32-vaporwave--synthwave)
+- [BÖLÜM C — SVG ZANAATİ](#bölüm-c--svg-zanaati)
+  - [C1. Katman düzeni](#c1-katman-düzeni)
+  - [C2. Yeniden kullanım: `<symbol>`, `<use>`, `<pattern>`](#c2-yeniden-kullanım-symbol-use-pattern)
+  - [C3. Python ile prosedürel üretim](#c3-python-ile-prosedürel-üretim)
+  - [C4. Bézier ile yol yumuşatma ve değişken kalınlıklı darbe](#c4-bézier-ile-yol-yumuşatma-ve-değişken-kalınlıklı-darbe)
+  - [C5. "Koyu geniş + renkli dar" kontur hilesi](#c5-koyu-geniş--renkli-dar-kontur-hilesi)
+  - [C6. clip-path ile gölgeleme](#c6-clip-path-ile-gölgeleme)
+  - [C7. Kâğıt, gren ve doku filtreleri](#c7-kâğıt-gren-ve-doku-filtreleri)
+  - [C8. Render sonrası öz-eleştiri listesi](#c8-render-sonrası-öz-eleştiri-listesi)
+- [Kaynaklar](#kaynaklar)
+<!-- /toc -->
+
 ## 0. Önerilen çalışma akışı
 
 1. **Brief'i çöz:** Konu, duygu, hedef üslup, en-boy oranı. Tek cümlelik "bu resim neyi anlatıyor?" cevabı yaz.
@@ -364,17 +423,17 @@ Her kart aynı şablonu izler: **Köken · Görsel imza · Palet · Çizgi · G�
 
 - **Köken:** 15. yüzyıl sonundan itibaren saray nakkaşhanesinde kitap resmi olarak gelişti; 1520'lerde *Selimnâme* ile klasik üslubu oturdu. Safevî/İran etkisi güçlüdür ama Osmanlı minyatürü daha belgeseldir: tarih (şehnâme, sûrnâme), sefer, tören, şehir topografyası. **Matrakçı Nasuh** insansız topografik şehir/liman resimlerini (birden çok bakış noktasını tek resimde birleştirerek) yaptı; **Nakkaş Osman** 16. yy ortasının klasik dilini ve padişah portre kalıplarını kurdu; **Levnî** (18. yy, Lale Devri) Batı etkili, daha doğalcı tekil figürler ve kadın portreleriyle ayrışır.
 - **Görsel imza:** Düz, gölgesiz renk alanları; altın veya lapis gök; kuş bakışı zemin ile cepheden binaların aynı karede olması; "sünger"/pamuk biçimli kayalıklar; selvi, çiçekli erik/badem ağaçları; kalabalık ama düzenli figür dizileri; kumaşlarda ince desen; yazı panelleri ve cetvel çizgili bordür. Yüzler standart 3/4 kalıbında; ifade bedenle verilir. Gölgesizlik ve boşluk kullanımı Karagöz estetiğiyle de ilişkilendirilir.
-- **Palet:** kontur `#2b1a12`, lapis `#22408f`, koyu lapis `#162b63`, kırmızı (zencefre) `#b8232b`, koyu kırmızı `#7d141a`, altın `#c99a2e`, açık altın `#e6c66a`, yeşil `#2f6b3a`, çimen `#b3bd7a`, pembe `#e3a59b`, mor `#6b4c7a`, ten `#f0cda4`, beyaz `#f7f3ea`, kâğıt `#f4e9cc`. Kaynaklarda en sık geçen renkler parlak kırmızı, yeşil ve mavilerdir; sıcak tonlarla yan yana kullanılır.
+- **Palet:** kontur `#2b1a12`, lapis `#22408f`, koyu lapis `#162b63`, kırmızı (zencefre) `#b8232b`, koyu kırmızı `#7d141a`, altın `#c99a2e`, açık altın `#e6c66a`, yeşil `#2f6b3a`, çimen `#b3bd7a`, pembe `#e3a59b`, mor `#6b4c7a`, ten `#f0cda4`, beyaz `#f7f3ea`, kâğıt `#f4e9cc`. Sık gereken ekler: at beyazı `#fbf8f0` (sur/taş zemine karşı ayrışsın diye taşı bir ton koyu tut, ör. `#d8bd92`), taş `#e6d3ae` / koyu taş `#c9b089`, tuğla `#a8543a`. Kaynaklarda en sık geçen renkler parlak kırmızı, yeşil ve mavilerdir; sıcak tonlarla yan yana kullanılır.
 - **Çizgi:** İnce (1–2 px @1000 px genişlik), kahverengi-siyah, eşit kalınlıklı kontur; kumaş kıvrımlarında ince iç çizgiler. Altın alanların kenarı koyu ince çizgiyle tahrir edilir.
 - **Gölgeleme:** Yok. Hacim yalnızca kayalıklarda ve kumaşta aynı rengin açık/koyu tonlarıyla, iç içe küçülen katmanlarla ima edilir.
 - **Kompozisyon:** Yüksek ya da hiç olmayan ufuk; dikey istif (uzak = yukarıda); simetrik veya hiyerarşik merkez (padişah); figür grupları diyagonal/yay dizilerle; olay sahnesi çerçevenin dışına taşabilir (bordürü kesen bir bayrak, ağaç). Sayfa kenarında çok çizgili cetvel + iç bordür.
 - **SVG'de:**
   - Tüm renkler düz `fill`; gradyan yalnızca altında çok hafif (iki ton altın).
-  - **Sünger kayalık:** Kontrol poligonunun her kenarını parçalara bölüp dışa doğru `Q` kavisleriyle tırtıklı kontur üret; aynı poligonu %78 ve %50 küçültüp açık/koyu iç katmanlar ekle (bkz. `examples/devsirme/devsirme.py`: `scallop` + `hill`).
+  - **Sünger kayalık:** Kontrol poligonunun her kenarını parçalara bölüp dışa doğru `Q` kavisleriyle tırtıklı kontur üret; aynı poligonu %78 ve %50 küçültüp açık/koyu iç katmanlar ekle (hazır: `scripts/svgkit.py` → `scallop`, `hill`).
   - **Selvi:** İki simetrik `Q` eğrisiyle damla; ortadan ince açık yeşil damar.
   - **Kaftan desenleri:** `<pattern>` (çintemani, hatayi); bkz. A8.
   - **Kontur:** "Koyu kalın + renkli ince" çift stroke hilesi (C5) kollar, bacaklar, mızraklar için.
-  - **Bordür:** 3–5 iç içe `rect`: altın şerit, ince siyah cetvel, renkli şerit.
+  - **Bordür:** 3–5 iç içe `rect`: altın şerit, ince siyah cetvel, renkli şerit (hazır: `svgkit.frame`, başlık için `svgkit.cartouche`).
   - Kâğıt dokusu (C7) düşük opaklıkla en üste.
 
 ```xml

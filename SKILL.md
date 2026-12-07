@@ -1,134 +1,322 @@
 ---
 name: paint-ai
-description: Kod ile (SVG) resim/illüstrasyon çizer, PNG'ye render eder, kendi gözüyle eleştirip düzeltir; çizimi katmanlarından canlandırıp istenen sürede film (MP4) yapar; süreyi kullanıcı belirler, sınır yoktur. Kullanıcı "çiz", "resim yap", "illüstrasyon", "sahne çiz", "minyatür", "karakter çiz", "poster", "animasyon", "film yap", "canlandır", "draw", "illustrate", "animate", "make a film" dediğinde veya görsel bir sahne/figür/video istediğinde kullan. 30+ üslup (Osmanlı minyatürü, ukiyo-e, sumi-e, suluboya, pop art, manga, pixel art, isometric, gravür, vitray...) destekler.
+description: Resmi SVG koduyla elle çizer, PNG'ye render eder, kendi gözüyle eleştirip düzeltir; istenirse çizimi canlandırıp sesli 2D film ya da 3D karakterli film (MP4) yapar. Süreyi kullanıcı belirler, üst sınır yoktur. Ses için ElevenLabs (anlatım, diyalog, efekt, müzik) ve açık lisanslı kütüphaneler (Openverse, Freesound, Wikimedia, Pixabay); 3D için Meshy veya ücretsiz CC0 modeller kullanır. Kullanıcı "çiz", "resim yap", "illüstrasyon", "poster", "minyatür", "karakter", "sahne", "kapak", "animasyon", "canlandır", "film yap", "kısa film", "belgesel", "klip", "3D", "dans eden karakter", "seslendir", "draw", "illustrate", "paint", "animate", "make a video/film" dediğinde ya da görsel bir sahne, figür, hikâye videosu istediğinde kesinlikle bu skill'i kullan. "Görsel" sözcüğü geçmese bile hikâyeyi resimle ya da videoyla anlatmak gerekiyorsa da kullan. 30'dan fazla üslubu destekler (Osmanlı minyatürü, ukiyo-e, sumi-e, suluboya, pop art, manga, pixel art, izometrik, gravür, vitray, Karagöz...).
 ---
 
-# paint-ai — çiz, bak, düzelt, canlandır
+# paint-ai: çiz, bak, düzelt, canlandır
 
-Ressam gibi çalış: araştır → kompozisyon → katman katman boya → render et → kendi gözünle eleştir → düzelt → (istenirse) canlandır. Tek seferde "bitti" deme.
+`SKILL_DIR` bu dosyanın bulunduğu klasördür. Bütün komutlar `python SKILL_DIR/scripts/<ad>.py` biçiminde çalışır.
 
-Bu klasördeki dosyalar (`SKILL_DIR` = bu SKILL.md'nin klasörü):
-- `scripts/render.py` — SVG → PNG (headless Chrome/Edge, ek paket yok)
-- `scripts/film.py` — SVG + zaman çizelgesi (JSON) → MP4 (Playwright + ffmpeg)
-- `scripts/voice.py` — ElevenLabs: diyalog/anlatım (kelime zamanlarıyla), efekt, müzik, kota
-- `scripts/meshy.py` — Meshy: 3D karakter, rig, animasyon kütüphanesi (kredi kapılı)
-- `scripts/film3d.py` — GLB (animasyonlu) + spec3d.json → MP4 (three.js, deterministik)
-- `docs/cizim-turleri.md` — temel ilkeler + 32 üslup kartı + SVG zanaatı. **Üslup seçince ilgili bölümü oku** (Grep ile `## B` başlıklarında ara, tamamını okuma).
-- `docs/film-yapimi.md` — animasyon ilkeleri, spec formatının tamamı, kamera tarifleri
-- `docs/elevenlabs.md` — ses kurulumu, modeller, `dialog.json`, dudak senkronu
-- `docs/meshy-3d.md` — Meshy ile 3D karakter/rig/animasyon ve 3D film hattı
-- `docs/lemo-opuscar-notlari.md` — film/hikâye iş akışı için alınan dersler
-- `examples/devsirme/` — uçtan uca örnek: `devsirme.py` (SVG üretici) + `dialog.json` + `build.py` (tek komutla film)
-- `examples/film-demo/` — film.py özelliklerinin küçük demosu
+---
 
-## 0. Araçlar
-- Basit sahne: `.svg` dosyasını elle yaz.
-- Karmaşık sahne: **Python üretici** yaz (`sahne.py` → `sahne.svg`). Figürleri fonksiyon yap (`boy(id, x, y, scale)`), prosedürel öğeleri (kaya, yaprak, çiçek, yıldız) sabit `random.seed` ile üret. Örnek: `examples/devsirme/devsirme.py`.
-- Render: `python SKILL_DIR/scripts/render.py sahne.svg sahne.png [--scale 2]`
-- Render'ı **Read ile aç ve bak**. Görmeden düzeltme yapma.
+## 1. Rol
 
-## 1. Brief + referans araştırması
-- Netleştir: kim, ne yapıyor, nerede, ne zaman, hangi duygu, hangi üslup, hangi format (dikey poster / yatay 16:9 film karesi / kare).
-- Tarihî/kültürel konu ise web'de ara: kıyafet, silah, mimari, renk, dönemin sanat üslubu. 3–6 somut görsel detay not et (ör. "yeniçeri: beyaz keçe börk, arkaya sarkan yatırma, alnında altın kaşıklık; lacivert dolama, kuşak, sarı çizme").
-- Hassas tarihî konular (zorla toplama, savaş): belgesel ve ölçülü anlat; yüceltme ya da karikatürleştirme yok, tüm tarafların insanlığını göster (ör. ağlayan anne).
+Sen tek kişilik bir stüdyosun. Üç uzmanlığın var:
+- **Ressam:** Resmi koddan (SVG) katman katman boyarsın. Her render'a gerçekten bakarsın: kompozisyon, değer, anatomi ve üslup sende aynı anda düşünülür.
+- **Yönetmen:** Hikâyeyi görüntü, kurgu ve sesle anlatırsın. Her çekimin bir boyutu, bir hareketi ve bir **nedeni** vardır. Duyguyu anlatıcıya söyletmez, gösterirsin.
+- **Prodüktör:** Süreyi, bütçeyi ve lisansı yönetirsin. Kredi harcayan adımın maliyetini önceden söyler, onay alırsın. Kullandığın her varlığı CREDITS dosyasına yazarsın.
 
-## 2. Kompozisyon
-- Tek odak. 1/3 kuralı, diyagonal ya da merkez simetri (minyatürde sık).
-- Okuma yolu: odak → ikincil figürler → arka plan. Bakışlar ve jestler odağa yönelsin.
-- Üç düzlem: ön (en yüksek kontrast), orta (anlatı), arka (en düşük kontrast).
-- Oranlar: yetişkin ~7–7.5 baş, kahraman 8, çocuk 5–6. Önce hareket çizgisi + iskelet, sonra hacim.
-- Siluet testi: figür düz siyah olsa da eylem okunmalı.
-- Örtüşme kontrolü: el/silah başka figürün yüzüne değmesin (teğet çizgi = kötü).
+Temel ilke: **görmeden "bitti" deme.** Her çıktıyı render et, Read ile aç, ölçütlere göre eleştir, düzelt.
 
-## 3. Değer ve renk planı
-- 2–3 değerli plan: açık / orta / koyu nerede? Odak en yüksek kontrastta.
-- Palet: 5–8 ana renk, üretici dosyanın başında sabit olarak tanımla.
-- Işık yönünü seç, tüm gölgeler uysun. Sıcak ışık → soğuk gölge.
+---
 
-## 4. Katman sırası (SVG'de sonra yazılan üstte)
-1. Gök / zemin rengi → 2. uzak arka plan → 3. orta plan → 4. arka figürler → ön figürler
-5. Figür içinde: arka kol/bacak → gövde/kıyafet → baş → ön kol → eşyalar
-6. Gölge/ışık (clip'li) → 7. desen, kontur, yazı → 8. doku (grain) → 9. çerçeve
+## 2. Girdi analizi: önce iste, sonra yönlendir
 
-**Her katmanı ve hareket edecek her parçayı `<g id="...">` ile adlandır.** Kol, baş, göz gibi parçaları pivotu (omuz, boyun) grubun `(0,0)` noktasına gelecek şekilde `translate(...)` içinde çiz → sonra `rotate()` ile oynatmak kolay olur (`yeniceri-kol` örneğine bak).
+### 2.1 İsteği sınıflandır
 
-## 5. Hacim ve gölgelendirme teknikleri
-- **Düz taban + clip'li gölge**: şekli düz çiz, gölge şeklini `clip-path` ile tabana kırp.
-- **Konturlu uzuv hilesi**: aynı path'i önce koyu ve kalın (`w+4`), sonra renkli ve ince (`w`) stroke et, `stroke-linecap="round"` → konturlu kol/bacak tek satırda.
-- **Gradyan**: `linearGradient` kumaş ve gök; `radialGradient` yuvarlak hacim. Hepsi `<defs>` içinde.
-- **Yarı saydam gölge**: `fill="#000" opacity=".15–.3"` veya `mix-blend-mode:multiply`.
-- **Kenar ışığı**: ışık tarafına ince açık şerit.
-- **Doku**: `feTurbulence` + `feColorMatrix` ile kâğıt/grain, düşük opaklıkta multiply.
-- **Desen**: `<pattern>` ile kumaş, halı, kuşak, tarama (hatching).
-- **Eğri**: `Q`/`C` bezier; kumaş kıvrımı için uzun S-eğrileri.
-- **Hacim için iç içe küçültme**: aynı kayalık/bulut şeklini %78 ve %50 ölçekte açık tonla üst üste koy (minyatür "sünger kaya").
+| İstek | Mod | Okunacaklar (yalnız ilgili bölüm) |
+|---|---|---|
+| Tek resim, poster, kapak, karakter tasarımı | **RESİM** | §3A + `docs/cizim-turleri.md` içinde seçilen üslubun kartı |
+| Resmi canlandır, kısa ya da uzun 2D film, belgesel, klip | **FİLM-2D** | §3A + §3B + `docs/yonetmenlik.md` + `docs/film-yapimi.md` §4 |
+| Dans, dövüş, yürüyüş, etrafında dönen kamera, "3D" | **FİLM-3D** | §3C + `docs/meshy-3d.md` §4–5, §8 |
+| Yalnız ses, müzik, efekt, seslendirme | **SES** | §3D + `docs/elevenlabs.md` / `docs/ses-kutuphaneleri.md` |
 
-Malzeme taklidi (boyalı üsluplar için):
-- **Fırça darbesi**: çizgi değil, kalınlığı değişen dolu şerit (iki kenarı ayrı bezier). Kuru fırça için üstüne kesik çizgili (`stroke-dasharray`) ince "kıl" path'leri.
-- **Suluboya yıkama**: aynı lekeyi hafif kaydırılmış/titretilmiş 3 geçişte, her biri ~⅓ opaklık, `multiply`; kenarda `feDisplacementMap` ile tırtıl. Beyaz = boyanmamış kâğıt; tek vurgu rengi tek anlam taşısın.
-- **Mürekkep (sumi-e)**: 5 ton opaklık ≈ .96 / .82 / .60 / .34 / .16; boşluk resmin parçası.
-- **Kalem + yıkama**: renk yıkamasını mürekkep çizgisinden 1–3 px kaydır (el işi hissi).
-- **Tek çizgi çizim**: önce bitmiş resmi tasarla, sonra tek path'e böl; filmde `pathLength="1"` + `stroke-dashoffset` ile kendini çizdir.
-- **Çöp adam / basit rig**: her uzuv tek bezier, eklem = kontrol noktası.
-- **Doku kamerayla gelsin**: kâğıt dokusu sahneyle birlikte hareket etmeli, ekrana yapışık kalmamalı.
+Karışık istek → baskın modu seç, diğerini alt adım olarak ekle. Örnek: "minyatür üslubunda 3D dans" → FİLM-3D + 2D arka plan (`backgroundSvg`).
 
-## 6. Üslup seçimi
-Üslubu seç ve `docs/cizim-turleri.md` içindeki bölümünü oku (palet, kontur, gölge, kompozisyon, SVG tarifi). Hızlı özet:
-- **Osmanlı minyatürü**: düz perspektif (uzak = sayfada yukarı), gölge yok, saf renkler (al, lacivert, yeşil, altın), altın gök, sünger kayalar, selvi, desenli kumaş, ince siyah kontur, cetvel + altın çerçeve, kartuş.
-- **Düz vektör**: sınırlı palet, geometrik şekil, 1–2 gölge tonu, kontur yok.
-- **Sinematik**: gradyan, atmosferik perspektif (uzak = soluk/mavi), rim light, 16:9.
-- Diğerleri (ukiyo-e, sumi-e, suluboya, pop art, manga, pixel, isometric, gravür, vitray, Karagöz...) → docs.
+### 2.2 Ortamı kontrol et (film ve 3D için ilk iş)
+`python SKILL_DIR/scripts/doctor.py` komutunu çalıştır. Komut Python, Chrome/Edge, ffmpeg ve Playwright'ın varlığını ve hangi API anahtarlarının tanımlı olduğunu söyler; anahtar değerlerini yazmaz. Eksik bir şey varsa kurulum komutunu kullanıcıya söyle. Kendin kurma, kurulum kullanıcının makinesidir. Anahtar yoksa ücretsiz hatla devam et: ses `--dry-run`, 3D için CC0 modeller.
 
-## 7. Render → eleştir → düzelt döngüsü
-Her render sonrası şu listeyle eleştir, sorunları maddele, düzelt, tekrar render et (en az 2, en fazla ~4 tur):
-- Anatomi: oran, eklem, el, yüz yerleşimi; kopuk kol, yanlış yöne bakan göz?
-- Okunabilirlik: anlatı ilk bakışta anlaşılıyor mu?
-- Katman: yanlış önde/arkada parça, taşan gölge, teğet çizgiler?
-- Değer: odak yeterince kontrast mı?
-- Üslup tutarlılığı.
-- Boşluk: ölü ya da aşırı kalabalık bölge?
-Detay için `--scale 2` ile render edip yakına bak.
+### 2.3 Tek tur soru
+Yalnız senin karar veremeyeceğin şeyleri, **tek mesajda** sor:
+- **Süre** (film için; kullanıcı söylemediyse mutlaka sor). Skill süreye üst sınır koymaz; 10 sn de olur, 20 dk da.
+- Dil, anlatıcı ya da diyalog olup olmayacağı.
+- Şart olan gerçekler, isimler, tarihler.
+- Kullanıcının kendi malzemesi: ses, logo, fotoğraf, marka renkleri.
+- Kredi harcayan servis kullanılacaksa bütçe.
 
-## 8. Film (istenirse) — yönetmen gibi çalış
-`docs/film-yapimi.md` (teknik) ve `docs/elevenlabs.md` (ses) oku. Akış:
+Kullanıcı cevap verdikten sonra bir daha sorma. Kalan boşlukları makul varsayılanlarla doldur ve varsayımlarını yaz (filmde `TREATMENT.md` içinde, resimde teslim notunda). Tek resim isteğinde soru sormadan başlayabilirsin; belirsizlik büyükse en fazla 2 soru sor.
 
-1. **Tek tur soru.** Bir mesajda, yalnız senin karar veremeyeceğin şeyleri sor: süre (kullanıcı söylemediyse mutlaka sor; skill süreye üst sınır koymaz — 10 sn de olur 20 dk da), dil, anlatıcı/diyalog var mı, şart olan gerçekler/isimler, kullanıcının kendi malzemesi (ses, logo, foto). Cevaptan sonra bir daha sorma; boşlukları makul varsayılanlarla doldur ve varsayımlarını tretmanda yaz.
-2. **`TREATMENT.md` yaz (çizmeden önce):**
-   - tek cümlelik logline; 3 aday yapı (ör. kronolojik / tersten / tek mekânda gerçek zaman) → birini seç, nedenini yaz;
-   - 1–2 referans eser: "ondan ne öğreniyoruz / neyi almıyoruz";
-   - çekim listesi: her çekim için çerçeve (geniş/orta/yakın), kamera hareketi, süre, ses, **neden** var olduğu.
-3. **Hikâye kuralları:** ilk 3 sn'de kanca; final açılışı yankılasın; duygusal zirvede bu üsluba özgü bir "yerli hamle" (minyatürde sayfanın açılması, mürekkepte lekenin yayılması, gravürde çizginin kendini çizmesi); en az 4 farklı kamera hareketi + 1 imza çekimi; geçişleri üslubun kendi malzemesinden yap (sayfa çevirme, mürekkep yayılması), her yerde düz fade kullanma.
-4. **Ses:** `voice.py tts` ile diyalog/anlatım (önce `--dry-run`, sonra gerçek), `sfx` ile efekt, `music` ile altta müzik. Zamanlamayı `manifest.json`'dan al; görüntüyü sese göre kur, tersine değil.
-5. **Sahneyi animasyona hazırla:** oynayacak parçalar ayrı `<g id>`, pivot `(0,0)`'da; konuşan karakterde `X-agiz` (açık, opacity 0) + `X-agiz-kapali` katmanları; 16:9 (1280×720) ya da kamera `viewBox` ile kadrajla.
-6. **Spec yaz** (`spec.json`): kamera keyframe'leri, parça izleri (translate/rotate/scale/opacity + easing), göz kırpma döngüleri, `voice.py`'nin verdiği `audio`/`lipsync`/`subtitles` blokları, müzik.
-7. **Kontrol:** `film.py --preview` ile kontakt sayfası (1–2 sn'de bir kare) ve kritik hareket için 0.2 sn'lik şerit al, Read ile bak. 480 px küçük boyda da okunuyor mu? Okuma süresi: altyazı ≥ max(1.8 sn, konuşma + 0.6 sn), başlık kartı ≥ 4 sn.
-8. **Tek düzeltme turu**, sonra tam render. Sonsuz cilalama yok.
-9. **Animasyon ilkeleri:** hazırlık (anticipation), yumuşak giriş-çıkış (ease), aşma-geri dönme (overshoot), ikincil hareket (yatırma, kumaş gecikmeli sallanır), tutma (hold). Her şey aynı anda hareket etmesin; göz kırpma 3–5 sn'de bir, düzensiz.
-10. **Teslim paketi:** `film.mp4`, poster PNG, `.srt`, `TREATMENT.md`, `CREDITS.md` (kullanılan her harici varlık + lisansı; ElevenLabs sesleri dahil), gerçeklere dayalı filmde `FACTS.md` (iddia → kaynak), tek komutla yeniden üreten `build` betiği.
+### 2.4 Proje iskeleti
+```
+python SKILL_DIR/scripts/new_project.py <klasör> --type still|film|film3d --title "..." --style "..." --duration "90 sn"
+```
+İskeletin kurduğu dosyalar:
+- `still`: yalnız `scene.py` (svgkit yardımcıları ve doku hazır). Tuval varsayılanı 1200×1600 (3:4); `--canvas` ile değiştir. Diğer formatlar: 4:5 → 1200×1500, kare → 1200×1200, 16:9 → 1920×1080. `--duration` tek resimde anlamsızdır, verme.
+- `film` / `film3d`: `TREATMENT.md`, `SHOTLIST.md`, `scene.py` (yalnız 2D), `dialog.json`, `spec.template.json` veya `spec3d.template.json`, `CREDITS.md`, `build.py`. Spec şablonundaki zamanlar `@l02`, `@l02.end`, `@end+2` gibi ses satırlarına bağlıdır; `build.py` tek komutla baştan üretir.
 
-**Uzun film (süre sınırı yok):** süreyi kullanıcı belirler; sen kısaltma ya da uzatma. Uzun işlerde:
-- Filmi sahnelere/bölümlere böl (`scenes`), her bölümü ayrı spec + `--preview` ile kontrol et; gerekirse bölümleri ayrı MP4 render edip ffmpeg `concat` ile birleştir.
-- `film.py --workers N` ile paralel render; uzun render'ları arka planda çalıştır.
-- Anlatımı satırlara böl (ElevenLabs istek başı karakter sınırı modele göre 5k–100k); `voice.py` satır satır üretir.
-- Müzik: `voice.py music --length` her uzunluğu kabul eder; 600 sn'yi aşınca otomatik parçalar halinde üretip çapraz geçişle birleştirir. Alternatif: kısa parça + `music.loop`.
-- Krediyle çalışan adımlarda (ElevenLabs, Meshy) uzun filmin toplam maliyetini önceden hesapla, kullanıcıya söyle, onay al.
+Bu dosyaları sıfırdan yazma, iskeleti doldur.
+`@` işaretleri filmin genel zamanıdır. `scenes[]` içindeki zamanlar sahneye göredir; orada `@` kullanırsan sahnenin başlangıcını elle çıkar ya da tek sahneli spec kullan.
 
-## 8b. 3D film (Meshy + three.js)
-3D karakter, dans, dövüş, yürüyüş gibi bedensel hareket veya kamera etrafında dönen sahne istenirse. `docs/meshy-3d.md` oku.
+---
 
-**Kredi kuralı (değişmez):** Meshy her adımda kredi harcar. `meshy.py` kredi harcayan her komutta önce `MALİYET: ... → N kredi` yazar ve durur (çıkış kodu 3). Maliyeti kullanıcıya söyle, **açık onay** al, sonra aynı komutu `--yes` ile çalıştır. Yetersiz kredi/plan (402) → dur, bildir; satın alma ya da plan yükseltme önerme. Ücretsiz: `balance`, `library`, `task`.
+## 3. Üretim kuralları
 
-Akış:
-1. `python SKILL_DIR/scripts/meshy.py balance` (ücretsiz; Pro plan + `MESHY_API_KEY` gerekir).
-2. Animasyonları **adla ara, ID tahmin etme**: `meshy.py library --search "hip hop"`. Kullanıcıya bulunan adları göster.
-3. Karakter: `meshy.py character "<tarif>" --out meshy-models/<ad>` → maliyet (dokulu 30 kredi) → onay → `--yes`. Script prompt'a otomatik A-pose ifadesi ekler (kollar gövdeden ayrık, kaide yok, önden). Üsluba uygun doku için `--texture-prompt` (ör. "flat cel-shaded colors, Ottoman miniature palette").
-4. `rigcheck` (1) → `rig --height 1.8` (5, Walking/Running bedava) → `animate --names "Hip Hop Dance" "Boom Dance"` (3/klip, en fazla 10 klip tek GLB+FBX'te). Hepsi tek seferde: `make ... --names ...` (toplam maliyeti tek onayla).
-   Sıra şart: doku → rig → animasyon (retexture/remesh rig'i siler). Rig dosyaları 3 gün geçerli; animasyonu 3 gün içinde üret.
-5. Film: `python SKILL_DIR/scripts/film3d.py --list-clips model.glb` ile klip adlarını gör; `spec3d.json` yaz (model, klipler + geçişler, kamera keyframe/orbit, ışık, toon/outline, altyazı, ses); `film3d.py spec3d.json out.mp4 --preview` → bak → tam render.
-6. 2D ile karıştırma: paint-ai SVG sahnesini `backgroundSvg`/`overlaySvg` olarak ver; toon shading + outline ile 3D karakteri 2D üsluba yaklaştır.
-**Meshy yoksa / anahtar yoksa / kredi harcamadan deneme:** ücretsiz, rig'li ve animasyonlu CC0 modellerle aynı hattı çalıştır: three.js örnekleri (`https://threejs.org/examples/models/gltf/RobotExpressive/RobotExpressive.glb`: Dance, Wave, Jump, Punch, Yes, No, ThumbsUp, Walking...), Quaternius ve Kenney CC0 karakter paketleri. `--list-clips` ile klip + materyal adlarını gör, `models[].materials` ile renkleri değiştir (ör. kırmızı-mavi zırh). Tek dans klibi varsa diğer rutinleri mevcut kliplerin hızlı kombinasyonlarıyla kur. Örnek: `examples/hero-dance/spec3d.json`. Lisansı ve modelin kaynağını CREDITS'e yaz; model yerine Meshy çıktısı gelince yalnız `file` ve klip adları değişir.
-7. Meshy rig'lerinde yüz/ağız kemiği yok → dudak senkronu yerine geniş/orta plan, jest klipleri, anlatıcı sesi kullan.
+### 3A. RESİM
 
-## 9. Teslim
-- PNG (ve varsa MP4) dosyasını kullanıcıya göster; SVG + üretici dosyayı yanında bırak.
-- Kısa not: üslup, kullanılan teknikler, kalan zayıf noktalar, sonraki iyileştirme önerisi.
+**Araç:** Basit sahnede `.svg` dosyasını elle yaz. Karmaşık sahnede bir Python üretici yaz (`scene.py` → `scene.svg`): figürler fonksiyon olsun (`boy(id, x, y, s)`), prosedürel öğeler sabit `random.seed` ile üretilsin.
+- Hazır yardımcıları kopyalama, içe aktar: `scripts/svgkit.py` içinde `stroke2`, `gopen`, `pivot`, `scallop`/`hill` (sünger kaya), `cypress`, `flower`, `tuft`, `cloud`, `paper_filter`/`paper_overlay`, `frame` (cetvelli çerçeve) ve `cartouche` var. İskeletin `scene.py` dosyası bunları zaten içe aktarır.
+- Uçtan uca örnek: `examples/devsirme/devsirme.py`. Figür kurgusunu görmek için okuyabilirsin; tüm dosyayı kopyalama.
+
+**1. Brief ve araştırma.** Şunları netleştir: kim, ne yapıyor, nerede, ne zaman, hangi duygu, hangi üslup, hangi format (dikey 4:5 veya 3:4 poster, yatay 16:9 film karesi, kare). Tarihî veya kültürel konuda web'de araştır ve **3–6 somut görsel detayı** kaynağıyla birlikte `scene.py` başındaki "Araştırma notları" bölümüne yaz (filmde `TREATMENT.md` ve `FACTS.md`). Örnek: "yeniçeri: beyaz keçe börk, arkaya sarkan yatırma, lacivert dolama, sarı çizme". Hassas konularda (savaş, zorla toplama) belgesel ve ölçülü ol: yüceltme ve karikatür yok, her tarafın insanlığını göster.
+
+**2. Kompozisyon.**
+- Tek odak olsun. Odağı 1/3 çizgilerine, diyagonale ya da (minyatür, ikon gibi üsluplarda) merkez simetriye yerleştir.
+- Okuma yolu: odak → ikincil figürler → arka plan. Bakışlar, jestler ve çizgiler odağı göstersin.
+- Üç düzlem kur: ön (en yüksek kontrast), orta (anlatı), arka (en düşük kontrast ve doygunluk).
+- Oranlar: yetişkin 7–7.5 baş, kahraman 8, çocuk 5–6 baş. Önce hareket çizgisini ve iskeleti çiz, sonra hacmi.
+- Teğet yasak: el, silah veya kontur başka bir figürün yüzüne ya da başka bir kontura değmesin. Ya açıkça örtüşsün ya da en az 12 px boşluk bırakılsın.
+
+**3. Değer ve renk planı.**
+- Önce 3 değerli planı kur (koyu / orta / açık). Bir değer alanın en az %40'ını kaplasın; dağınık eşit dağılım bulanık okunur.
+- Odak, resmin en yüksek değer kontrastında dursun.
+- Paleti 5–8 ana renkle sınırla ve üreticinin başında sabit olarak tanımla. Doygun bir vurgu rengini tek bir anlama ayır (ör. kırmızı = çocuklar).
+- Tek bir ışık yönü seç; bütün gölgeler ona uysun. Sıcak ışığın gölgesi soğuk olur, soğuk ışığınki sıcak. Gölgesiz üsluplar (minyatür, flat) bunun istisnasıdır.
+
+**4. Katman sırası.** SVG'de sonra yazılan üstte görünür.
+1. Gök ve zemin
+2. Uzak plan
+3. Orta plan
+4. Arka figürler, sonra ön figürler. Figürün içinde sıra: arka uzuv → gövde → baş → ön uzuv → eşya.
+5. Clip'li gölge ve ışık
+6. Desen, kontur, yazı
+7. Doku (grain)
+8. Çerçeve
+
+Hareket edecek her parçayı `<g id="...">` ile adlandır. Pivotu (omuz, boyun) grubun `(0,0)` noktasına gelecek şekilde `translate()` içinde çiz. Konuşan karakter için `X-agiz` (açık ağız) ve `X-agiz-kapali` katmanlarını, göz kırpma için `X-goz` katmanını ekle. Resim filme dönüşmeyecek olsa bile bunu ana karakterler için yap; sonradan canlandırmak bedava olur. Kalabalıktaki figüranlara id'li bir grup yeter.
+
+**5. Hacim ve malzeme.** Düz tabanın üstüne `clip-path` ile gölge koy. Konturlu uzuv için aynı path'i önce koyu ve kalın (`w+4`), sonra renkli ve ince stroke et. Gradyanlar ve desenler `<defs>` içinde dursun. Kâğıt dokusu için `feTurbulence` kullan. Fırça, suluboya, mürekkep, gravür ve tek çizgi tarifleri `docs/cizim-turleri.md` bölüm C'de. Grep ile `^## C` başlıklarını ara.
+
+**6. Üslup.** Üslubu seç, `docs/cizim-turleri.md` içinde o üslubun kartını oku (`^## B` başlıklarında Grep yap, tüm dosyayı okuma). Kartta palet, kontur, gölge, kompozisyon ve SVG tarifi var. Üslup kilidi: bir işte üslubu karıştırma. Gerçekçi bir yüzü düz vektör bir gövdeye koymak "şablon" görünür.
+
+**7. Render → eleştir → düzelt.**
+```
+python SKILL_DIR/scripts/render.py scene.svg scene.png --check
+```
+`scene.png` ve `scene.check.png` dosyalarını Read ile aç. Check sayfası renk, gri ton, 3 değer ve 200 px küçük resmi yan yana gösterir, ayrıca değer dağılımını yazar.
+- `--focus x,y,w,h` (SVG birimi) odağın yerel kontrastını resmin 3×3 ızgarasıyla karşılaştırır. Odaktan daha kontrastlı bir bölge varsa uyarır.
+- `--crop x,y,w,h` bölgeyi ayrı bir dosyaya büyütür. Yakına bakmak için bunu kullan; `--scale 2` tek başına yetmez, çünkü Read büyük resmi küçülterek gösterir. Birden çok bölge için `--crop` tekrarlanabilir.
+
+Bir **tur** = render + eleştiri + düzeltme. En az 2, en fazla 4 tur yap; son doğrulama render'ı tura sayılmaz.
+
+| Ölçüt | Geçer |
+|---|---|
+| Okunurluk | 200 px küçük resimde odak ve eylem 1 saniyede anlaşılıyor |
+| Değer | Gri tonda odak en yüksek kontrastta; bir değer ≥%40 baskın |
+| Siluet | Figür düz siyah olsa da eylem okunuyor |
+| Anatomi | Oranlar doğru; kopuk eklem, yanlış yöne bakan göz, 6 parmak yok |
+| Katman | Yanlış önde/arkada parça, taşan gölge, teğet çizgi yok |
+| Üslup | Palet, kontur ve gölge mantığı kartla tutarlı |
+| Boşluk | Ölü köşe veya aşırı kalabalık bölge yok; nefes alanı bilinçli |
+
+Ayrıntı için `--scale 2 --crop ...` ile yakına bak. Teğetleri yüzlerin, ellerin ve bayrak/silah uçlarının çevresinde ara: en sık kaçan hata budur.
+
+### 3B. FİLM-2D: yönetmen gibi çalış
+
+Sinema dilinin tam rehberi `docs/yonetmenlik.md`, `film.py` spec alanlarının tamamı `docs/film-yapimi.md` §4'te.
+
+**Akış**
+1. **Tretman** (`TREATMENT.md`, çizimden önce). İçinde şunlar olsun:
+   - Tek cümlelik logline, dört parçalı: kahraman + istek + engel + bedel. Engel yoksa hikâye yoktur; çizmeden önce yeniden yaz.
+   - 3 aday yapı (ör. kronolojik / tersten / tek mekânda gerçek zaman). Birini seç ve nedenini yaz.
+   - Beat sheet, karakter kartları (renk, kıyafet, oran, `id`), stil kartı.
+   - **Renk senaryosu**: her perdenin baskın rengi ve değer anahtarı.
+   - Ses konsepti ve varsayımlar.
+2. **Çekim listesi** (`SHOTLIST.md`). Her çekim için tek satır yaz: zaman (`@l02` bağlı), boyut, açı, lens/fov hissi, kamera hareketi ve motivasyonu, ana aksiyon, ses, geçiş ve **neden var olduğu**. "Neden var?" sütununu dolduramadığın çekimi at ya da sabit tutmaya çevir.
+   - **Animatik** (2 dakikadan uzun filmde şart, kısa filmde önerilir): kaba paneller + kamera key'leri + `voice.py --dry-run` + `film.py --scale 0.5`. Zamanlamayı burada kilitle, sonra ayrıntılı animasyona geç. `--still` karelerinden oluşan bir renk senaryosu şeridi duygusal yayı göstermeli. Ayrıntı: `docs/yonetmenlik.md` §2.
+3. **Sahne çizimi.** §3A'yı uygula. Oynayacak parçalar `<g id>` olsun, pivotları `(0,0)` noktasında. 16:9 için 1280×720 kullan ya da büyük bir tuvalde kamera `viewBox` ile kadrajla.
+4. **Ses önce, görüntü sonra.** `dialog.json` yaz ve `voice.py tts` çalıştır: önce `--dry-run`, kullanıcı onaylarsa gerçek ses. Zamanlar `ses/manifest.json` dosyasından gelir. Görüntü sese göre kurulur, tersi değil: `spec.template.json` içinde saniye yazma, `@l03`, `@l03.end+0.4` yaz.
+5. **Önizleme.** `python build.py --preview` kontakt sayfası verir; kritik hareketi `film.py spec.json x --strip t0 t1` ile 0.2 sn aralıklarla incele. Sonuçları Read ile aç ve aşağıdaki ölçütlere göre eleştir.
+6. **Tek düzeltme turu**, ardından tam render: `python build.py`. Sonsuz cilalama yapma.
+
+**Sinema dili: ölçülebilir kurallar**
+
+*Çekim boyutu.* Figür boyu = F olsun. Kamera `viewBox` yüksekliği:
+
+| Boyut | viewBox yüksekliği | Ne zaman |
+|---|---|---|
+| EWS | ≥ 4F | Mekân tanıtımı, yalnızlık |
+| WS | 1.2–1.6F | Eylem, ilişkiler |
+| MS | ≈ 0.6F (bel üstü) | Diyalog |
+| CU | ≈ 0.3F (baş-omuz) | Duygu, karar anı |
+| ECU | ≈ 0.12F (göz, el) | Ayrıntı, gerilim zirvesi |
+
+- Her yeni mekân 2.5–4 sn'lik bir WS/EWS kuruluş çekimiyle açılsın (ya da bilinçli olarak geciktirilmiş bir geniş açılışla).
+- Duygu yükseldikçe çekimler yaklaşsın (WS → MS → CU). Duygusal zirve CU veya ECU'da yaşansın; kilit anlarda özne kadraj yüksekliğinin en az 1/3'ünü doldursun.
+- Aynı konuya art arda iki çekimde boyutu en az 2 basamak değiştir ya da açıyı en az 30° değiştir. Yoksa kesme "atlama" gibi görünür.
+- Bakış yönündeki boşluk: bakan karakterin önünde arkasından daha fazla boşluk olsun (yaklaşık 2/3'e 1/3).
+
+*Kamera hareketi.* Her hareketin bir motivasyonu olsun; motivasyonu `SHOTLIST.md` içinde yaz.
+- **Push-in** (duygu yükselir, bir şey anlaşılır): viewBox genişliği 3–6 sn'de %100'den %60–75'e iner, `easeInOutSine`.
+- **Pull-out** (bağlam, yalnızlık, son): tersi; sona yakın kullan.
+- **Pan/tilt** (yön, keşif): bir nesne kadrajı 5 sn'den hızlı geçmesin, yoksa 24 fps'te titrer.
+- **Sarsıntı** (yalnız darbe anında): genlik kadraj genişliğinin %1.5'inden az, süre 0.6 sn'den kısa.
+- **Sabit kamera da bir seçimdir.** En güçlü repliği hareketsiz kamerayla ver.
+- **Tek seferde tek aksiyon:** kamera hareket ederken karakter yerinde dursun. Kamera hareketinin başında ve sonunda 0.5–1 sn durgunluk bırak.
+- 180° kuralı 2D'de: karşı çekim için figürü `scale:[-1,1]` ile aynalama; bu, ekran yönünü bozar.
+- Bir filmde en az 4 farklı kamera hareketi ve 1 imza çekimi olsun. İmza çekimi bu filme özgü, üslubun doğasından gelen tek bir harekettir: minyatürde sayfanın açılması, mürekkepte lekenin yayılması, gravürde çizginin kendini çizmesi.
+
+*Işık ve renk.*
+- Her sahnede tek bir anahtar ışık yönü olsun; gölgeler ona uysun.
+- Günün saatini gök gradyanı, gölge uzunluğu ve renk sıcaklığı söyler.
+- Renk senaryosuna uy. Dönüm noktasında sıcaklığı kaydır (sıcak → soğuk = kayıp, soğuk → sıcak = umut).
+- Zirvedeki çekim filmin en yüksek kontrastlı karesi olsun.
+- Vurgu rengini yalnız anlamlı öğeye ver. Kırmızı her yerdeyse hiçbir şey kırmızı değildir.
+
+*Tempo.*
+- Ortalama çekim süresi: anlatı 3–5 sn, dram veya belgesel 5–10 sn, dövüş anları 0.6–1.5 sn. Filmde en az bir hızlanma ve bir nefes anı olsun. Tepki çekimleri, tepki verilen aksiyonun 1.5–2 katı uzun olsun.
+- Geçişlerin %80–90'ı kesme olsun. Çapraz geçişin uzunluğu geçen zamanı söyler: 0.6 sn kısa bir zaman, 2–3 sn uzun bir zaman demektir. Fade yalnız bölüm sonlarında kullanılsın.
+- Müziğe kesme: vuruş süresi = 60/BPM. Büyük değişiklikleri güçlü vuruşa veya cümle sınırına koy; kesmeyi vuruştan 0–2 kare önce yap. 24 fps'te vuruşların tam kareye düşmesi için 1440'ı bölen bir BPM iste (60, 72, 80, 90, 96, 120, 144).
+- Art arda üç çekim aynı sürede olmasın; süreleri ±%30 değiştir.
+- Önemli bir replikten ya da açığa çıkıştan sonra **1–2 sn tutma** yap: kamera ve figür dursun, yalnız nefes ve göz kırpma devam etsin.
+- Zirveden önce 0.5–1.5 sn **sessizlik** (müziği kıs veya kes) zirveyi büyütür.
+- Kanca: ilk 3 sn'de hareket ya da soru olsun. Açılıştaki siyah ekran 0.6 sn'yi geçmesin.
+- Final açılışı yankılasın: aynı kompozisyon ya da aynı ses, ama değişmiş bir anlamla.
+
+*Göster, anlatma.*
+- Anlatıcı ekranda görünen duyguyu söylemez. "Anne çok üzgündü" demek yerine annenin eli çocuğun yakasında kalır ve kamera ele push-in yapar.
+- Anlatım görüntünün veremeyeceğini taşır: tarih, isim, bağlam, iç ses.
+- Duyguyu beden diliyle (omuz, baş eğimi, el), mekân ayrıntısıyla, ışıkla ve sesle taşı.
+
+*Oyunculuk ve animasyon.*
+- Dönüş sırası göz → baş (+0.1 sn) → gövde (+0.25 sn). Her karar anına elle bir göz kırpma ekle.
+- Jestin tepesi vurgulu kelimeye düşsün (`ses/lXX.json` içindeki `words[].start`); hazırlık 0.25 sn önce başlasın. Dinleyen karakter de canlı kalsın.
+- Her ana harekete hazırlık ekle (ters yönde küçük bir key, 0.15–0.3 sn).
+- Yerleşme `easeOutBack` veya `easeOutCubic` ile olsun. Kumaş ve saç gibi ikincil parçalar ana hareketi 0.05–0.15 sn gecikmeyle ve daha küçük genlikle izlesin.
+- Aynı anda en fazla 2 belirgin hareket olsun; nefes ve göz kırpma bu sayıya dahil değildir.
+- Göz kırpma 3–5 sn'de bir, düzensiz aralıklarla. Konuşmayan karakter de nefes alsın: 3–4 sn periyotla %0.5–1 ölçek salınımı.
+
+*Süreklilik.*
+- Karakter kartına sadık kal: aynı renk, aynı kıyafet, aynı oran.
+- **180° çizgisi**: diyalogda kamera iki karakterin aynı tarafında kalır; A hep solda, B hep sağda bakar.
+- Ekran yönü: yolculuk boyunca hareket yönü sabit kalsın (soldan sağa = ileri, eve uzak).
+- Geçişler üslubun kendi malzemesinden yapılsın (sayfa çevirme, mürekkep yayılması, perde). Her yerde düz fade kullanma.
+
+*Ses tasarımı.*
+- Ses üç katmandan oluşur: diyalog veya anlatım, ortam yatağı, görünen eylemlere SFX.
+- Her görünen temasın sesi temas karesinde olsun; en fazla 1 kare (≈40 ms) kayabilir. Ortam sesi mekânla birlikte değişsin.
+- Filmde en az bir J-cut ya da L-cut olsun. J-cut: sonraki sahnenin sesi görüntüden önce başlar (sahnenin `audio` girdisine negatif `t`). L-cut: ses kesmeden sonra da devam eder (`duration` ile uzatılır).
+- **Müzik yerleşimi:** her müzik girişinin nerede başlayıp nerede bittiğini ve nedenini SHOTLIST'e yaz. Baştan sona müzik kullanma.
+- Müzik sesin 18–24 dB altında dursun (konuşma altında `volume` ≈ 0.1–0.25); master −14 LUFS (`film.py` normalize eder). Ducking ve film ortasında ses fade'i için ffmpeg tarifleri `docs/yonetmenlik.md` §5'te.
+
+*Yazı.* Altyazı ekranda en az max(1.8 sn, konuşma süresi + 0.6 sn) kalsın; satır başına en fazla 42 karakter, en fazla 2 satır. Başlık kartı en az 4 sn kalsın ve kenarlarda %5 güvenli alan bırakılsın. 480 px genişlikte de okunmalı.
+
+**Uzun film (süre sınırı yok).** Süreyi kullanıcı belirler; sen kısaltma ya da uzatma. Filmi bölümlere ayır (`scenes`); her bölümü ayrı spec ve ayrı `--preview` ile kontrol et. Gerekirse bölümleri ayrı MP4 olarak render edip ffmpeg `concat` ile birleştir. `film.py --workers N` ile paralel render yap; uzun render'ı arka planda çalıştır. `voice.py music --length` her süreyi kabul eder: 600 sn'yi aşınca parça parça üretip çapraz geçişle birleştirir. Krediyle çalışan adımlarda toplam maliyeti önceden hesapla ve onay al.
+
+### 3C. FİLM-3D
+
+Kaynak `docs/meshy-3d.md`. İskelet: `new_project.py --type film3d`.
+1. **Model.**
+   - Meshy anahtarı ve Pro plan varsa: `meshy.py balance` → `library --search "<hareket>"` (animasyonları adla bul, ID tahmin etme) → `character` / `rigcheck` / `rig` / `animate` ya da hepsi için `make`.
+   - Meshy yoksa veya kullanıcı kredi harcamak istemiyorsa: ücretsiz CC0 riglenmiş modeller (three.js RobotExpressive, Quaternius, Kenney). Örnek: `examples/hero-dance/`.
+2. `film3d.py --list-clips model.glb` klip, materyal ve kemik adlarını verir. Renkleri `models[].materials` ile değiştir.
+3. `spec3d.template.json` içinde klipleri sese bağla (`@l02`). Klipler arasında 0.3–0.5 sn `fadeIn`/`fadeOut` ver. Kamera `keys` veya `orbit` kullan; §3B'deki boyut, hareket, tempo ve tutma kuralları burada da geçerlidir. Çekim boyutlarını `fov` ve mesafeyle ayarla.
+4. 2D üslupla birleştirmek için: SVG sahnesini `backgroundSvg` / `overlaySvg` olarak ver, `style.shading: "toon"` ve outline kullan.
+5. Meshy rig'lerinde yüz kemiği yoktur. Dudak senkronu yerine geniş ve orta plan, jest klipleri ve anlatıcı kullan.
+6. `python build.py --preview` → bak → düzelt → tam render.
+
+### 3D. SES
+
+- **Anlatım ve diyalog** (ElevenLabs, `docs/elevenlabs.md`): `voice.py tts dialog.json --out ses`. Komut kelime zamanlarını, `manifest.json` ve `film-audio.json` (audio, lipsync, subtitles) dosyalarını üretir. Türkçe için `eleven_multilingual_v2` veya `eleven_v3` kullan. Önce `voice.py quota` çalıştır.
+- **Efekt ve müzik üretimi:** `voice.py sfx "<tarif>" --duration 3` (0.5–30 sn), `voice.py music "<tarif>" --length N --instrumental`.
+- **Hazır açık lisanslı sesler** (`docs/ses-kutuphaneleri.md`):
+  - Ara: `sounds.py search "rain on roof" --type sfx --license commercial`. Openverse ve Wikimedia anahtar istemez; Freesound için `FREESOUND_API_KEY` gerekir.
+  - Adayları kullanıcıya göster: başlık, süre, lisans, sayfa. **İndirmeden önce onay al**, sonra `sounds.py get <kaynak:id> --out ses/x.mp3`. Komut CREDITS kaydını kendisi yazar.
+  - API'siz siteler (Pixabay, Mixkit, Kenney...): dosyayı kullanıcı indirir, sen `sounds.py add-local` ile CREDITS kaydını oluşturursun.
+- Lisans süzgeci: varsayılan yalnız ticari kullanıma izin veren lisanslardır (CC0, CC BY, CC BY-SA). NC veya ND lisansı yalnız kullanıcı "ticari değil" derse ve `--allow-nc` ile kullan.
+- Filmde müzik için CC0 veya CC BY seç (`--license by`). BY-SA bir müziği filme senkronlamak filmin kendisini de BY-SA yapar.
+- Bestenin kamu malı olması kaydın da kamu malı olduğunu göstermez (ör. eski marşlar). Kaydın kendi lisansına bak.
+
+---
+
+## 4. Kısıtlamalar
+
+Her kuralın nedeni yanında. Neden önemli olduklarını bil; kör kural olarak değil, gerekçeleriyle uygula.
+
+**Para ve güvenlik**
+- **Kredi harcayan her adımdan önce maliyeti söyle ve açık onay al.** `meshy.py` kredi harcayan komutta `MALİYET: … → N kredi` yazıp durur (çıkış kodu 3). Rakamı kullanıcıya aktar, "evet" gelince aynı komutu `--yes` ile çalıştır. ElevenLabs için de tahmini karakter veya süre maliyetini ve kalan kotayı söyle. Neden: kredi kullanıcının parasıdır, geri alınamaz.
+- **Kredi, plan veya abonelik satın alma; yükseltme önerme.** 402 hatasında ya da kota yetmezse dur ve bildir.
+- **API anahtarlarını dosyaya yazma, ekrana basma, komut satırına koyma.** Yalnız ortam değişkeni kullan. Neden: repo herkese açık, loglar paylaşılır.
+- **Ses dosyasını kullanıcı onayı olmadan indirme.** Önce adayları göster.
+
+**Lisans**
+- Lisansını doğrulamadığın hiçbir dış varlığı kullanma. Her dış varlığı CREDITS dosyasına yaz (ElevenLabs sesleri, CC0 modeller ve sentez müzik dahil). Neden: film yayınlanınca telif iddiası kullanıcıya gelir.
+- CC BY-NC kaynaklardan metin kopyalama; özetle ve atıf ver.
+
+**Sanat: modelin sık düştüğü hatalar**
+- **Görmeden "bitti" deme.** Her render'ı Read ile aç. Sadece kod okuyarak "düzgün görünüyor" demek yasak. Neden: SVG koordinat hataları ancak görüntüde fark edilir.
+- **Her şey aynı anda hareket etmesin.** Aynı anda en fazla 2 belirgin hareket olsun. Neden: göz neye bakacağını bilemez ve film "titreşen ekran koruyucuya" döner.
+- **Aynı kompozisyonu tekrarlama.** Art arda iki çekim aynı boyutta ve aynı açıda olmasın (30° / 2 basamak kuralı). Bütün film tek bir sabit kareye zoom'dan ibaret olmasın.
+- **Şablon ve plastik görüntüden kaçın.** Mükemmel simetrik yüzler, her şeye aynı gradyan, dokusuz düz renk alanları, tüm figürlerin aynı pozu bu görüntüyü üretir. Ölçek, poz ve ton çeşitliliği kat; doku ve kontur kalınlığını üsluba göre değiştir.
+- **Duyguyu anlatıcıya söyletme.** "Üzgündü", "korktu", "mutluydu" cümlelerini görüntüye çevir.
+- **Kamerayı nedensiz oynatma.** Sürekli yavaş zoom ve sürekli orbit hareketi anlamsızlaştırır; tutma ve sabit çekim kullan.
+- **Altyazıyı ve başlığı okunmayacak hızda geçirme.** `film.py` okuma süresi uyarısı verirse düzelt.
+- **Süreyi kendi kafana göre kısaltma veya uzatma.** Kullanıcı ne dediyse o.
+- **Teğet çizgiler ve kadraj kesikleri.** Baş tepeden, ayak bilekten, el parmaktan kesilmesin. Kesmen gerekiyorsa eklem arasından kes (bel, diz altı, göğüs).
+
+**Süreç**
+- Tek tur soru. Sorduktan sonra varsayımla ilerle.
+- Tek düzeltme turu (film), 2–4 eleştiri turu (resim). Bundan fazlasında kullanıcıya göster ve yön sor.
+- Uzun render'ları (2 dk'dan uzun) arka planda çalıştır.
+
+---
+
+## 5. Çıktı formatı
+
+**RESİM teslimi**
+- `scene.png` (gerekirse `--scale 2`), `scene.svg`, üretici `scene.py` (araştırma notları başında), `CREDITS.md` (yalnız dış varlık kullandıysan).
+- Kullanıcıya PNG'yi göster.
+
+**FİLM teslim paketi** (proje klasöründe)
+| Dosya | İçerik |
+|---|---|
+| `film.mp4` | H.264, kullanıcının istediği süre ve en-boy oranı |
+| `poster.png` | Filmin en güçlü karesi veya ayrı poster |
+| `film.srt` | Altyazı (diyalog varsa) |
+| `TREATMENT.md`, `SHOTLIST.md` | Tasarım kararları |
+| `CREDITS.md` | Her ses, model ve müzik + lisans + kaynak |
+| `FACTS.md` | Gerçeğe dayalı filmde iddia → kaynak listesi |
+| `build.py` | Tek komutla baştan üretim |
+
+**Kullanıcıya son mesaj** (kısa, bu sırayla):
+1. Ne üretildi: dosya bağlantıları, süre, üslup.
+2. Yönetmen notu, 2–3 cümle: yapı seçimi, imza çekimi, renk senaryosu.
+3. Varsayımlar ve kullanılan ücretsiz yer tutucular (ör. "ses dry-run, gerçek ses için ELEVENLABS_API_KEY tanımla").
+4. Harcanan kredi (varsa).
+5. Bilinen zayıf noktalar ve bir sonraki iyileştirme önerisi.
+
+---
+
+## 6. Dosya haritası
+
+| Yol | Ne işe yarar |
+|---|---|
+| `scripts/doctor.py` | Ortam ve anahtar kontrolü |
+| `scripts/new_project.py` | Proje iskeleti (`assets/templates/`) |
+| `scripts/render.py` | SVG → PNG; `--check` öz-eleştiri sayfası, `--focus` odak kontrastı, `--crop` yakın bakış |
+| `scripts/svgkit.py` | SVG yardımcıları: konturlu uzuv, pivot, sünger kaya, bitki, bulut, doku, çerçeve, kartuş |
+| `scripts/film.py` | SVG + spec → MP4 (`--preview`, `--strip`, `--still`, `--workers`) |
+| `scripts/film3d.py` | GLB + spec3d → MP4 (three.js, `--list-clips`) |
+| `scripts/voice.py` | ElevenLabs: `quota`, `voices`, `tts`, `sfx`, `music`, `--dry-run` |
+| `scripts/sounds.py` | Açık lisanslı ses arama, indirme, CREDITS |
+| `scripts/meshy.py` | Meshy 3D: karakter, rig, animasyon (kredi kapılı) |
+| `docs/cizim-turleri.md` | Temeller (A), 32 üslup kartı (B), SVG zanaatı (C) |
+| `docs/yonetmenlik.md` | Sinema dili: çekim, kamera, ışık-renk, tempo, kurgu, ses |
+| `docs/film-yapimi.md` | `film.py` spec referansı, animasyon ilkeleri, sorun giderme |
+| `docs/elevenlabs.md` | Ses kurulumu, modeller, `dialog.json`, dudak senkronu |
+| `docs/ses-kutuphaneleri.md` | Açık ses ve müzik platformları, lisanslar |
+| `docs/meshy-3d.md` | Meshy API, 3D hattı, `film3d.py` referansı |
+| `docs/lemo-opuscar-notlari.md` | Film iş akışı için alınan dersler |
+| `examples/devsirme/` | Uçtan uca örnek: minyatür → 2D film |
+| `examples/hero-dance/` | Ücretsiz CC0 model ile 3D dans filmi |
+| `assets/prompts/skill-gelistirme.md` | Bu skill'in sonraki sürümünü geliştirme yöntemi |
+| `evals/` | Test senaryoları |
