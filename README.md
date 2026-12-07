@@ -171,7 +171,7 @@ paint-ai/
     ├── devsirme/   devsirme.py · devsirme.svg/png · dialog.json · build.py · spec.json · devsirme.mp4
     ├── film-demo/  scene.svg · spec.json · demo.mp4
     ├── film3d-demo/ spec3d.json · demo3d.mp4 · spec3d-kadraj.json (otomatik kadraj) · spec3d-arkit.json (ARKit yüz dudak senkronu)
-    ├── efektler/   gece.svg · ates.svg · spec.json · efekt.mp4 · efekt.html (efekt vitrini)
+    ├── efektler/   gece.svg · ates.svg · spec.json · efekt.mp4 · efekt.html · efekt-scroll.html (efekt vitrini)
     ├── viseme/     yuz.svg · spec.json · viseme.mp4 (viseme ağız + ducking + letterbox)
     └── hero-dance/ spec3d.json · hero.mp4 (ücretsiz CC0 model, 3D dans)
 ```

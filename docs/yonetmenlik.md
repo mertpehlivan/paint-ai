@@ -541,7 +541,7 @@ Kurallar:
 
 ### 5.4 Seviyeler ve ducking
 
-- Son miks (web/sosyal medya) **−14 LUFS** entegre, true-peak ≤ −1.5 dBTP. Yayın standartları daha düşüktür
+- Son miks (web/sosyal medya) **−14 LUFS** entegre, true-peak ≤ −1 dBTP (film.py güvenlik payıyla −1,5 hedefler). Yayın standartları daha düşüktür
   (EBU R128 −23 LUFS).
 - **Konuşma altındaki müzik, sesten algısal olarak 18–24 dB aşağıda** olmalı. Konuşma olmayan bölümlerde müzik 6–10 dB
   yükselebilir. Audacity'nin otomatik ducking varsayılanı 12 dB'dir, bu bir alt sınırdır. Ses geniş, müzik yoğunsa
@@ -559,8 +559,9 @@ Kurallar:
 - Ses efektleri anlam taşıyorsa konuşmayla yarışmasın. Darbe efektini kelimenin üstüne değil, kelimeler arasındaki boşluğa
   koy.
 
-**Ducking akışı.** film.py müziğe tek bir `volume` uygular. Konuşma anlarında müziği otomatik olarak alçaltmak için
-müziği önceden "sidechain" ile işle:
+**Ducking akışı.** film.py ve film3d müziği konuşma anlarında kendisi kısar: `"music": {..., "duck": 12, "duckRamp": 0.25}`,
+efekt ve ambiyans kliplerine `"noDuck": true` (ayrıntı `docs/3d-ve-ses-hatti.md` §10.2). Bu zarf zamanlamadan hesaplanır.
+Ses düzeyine tepki veren gerçek bir sidechain istersen müziği önceden işle:
 1. Filmi müziksiz bir kez render et (ya da yalnız sesi: `--scale 0.25` hızlıdır) ve sesini çıkar:
    `ffmpeg -i taslak.mp4 -vn -ac 2 -ar 48000 vo.wav`.
 2. Müziği sesle bastır:

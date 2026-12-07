@@ -44,7 +44,7 @@
   }
  ],
  "camera": {
-  "comment": "shot ölçekleri tam boy özneye göredir; yalnız kafa olan modelde 'full' kafanın tamamını verir, yakınlaşma açık konumla",
+  "comment": "Kafa modeli otomatik algılanır (framing: head): shot ölçekleri kafaya göre. focus: mouth ağzı ortalar.",
   "lens": 85,
   "keys": [
    {
@@ -57,16 +57,8 @@
    },
    {
     "t": 3.4,
-    "position": [
-     0,
-     -0.3,
-     4.4
-    ],
-    "target": [
-     0,
-     -0.3,
-     0
-    ],
+    "shot": "close",
+    "focus": "mouth",
     "ease": "easeInOutSine"
    }
   ]

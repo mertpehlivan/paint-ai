@@ -13,7 +13,7 @@ python SKILL_DIR/scripts/film.py spec.json film.html --html --scroll   # kaydır
 python SKILL_DIR/scripts/qa.py spec.json --mp4 film.mp4             # tek komutla kalite kontrol listesi
 ```
 
-Gerekenler: Python 3.9+, `playwright` ve bir Chromium (`python -m playwright install chromium`, ya da `--browser chrome` ile sistem Chrome'u), önizleme için Pillow, PATH'te ffmpeg.
+Gerekenler: Python 3.10+, `playwright` ve bir Chromium (`python -m playwright install chromium`, ya da `--browser chrome` ile sistem Chrome'u), önizleme için Pillow, PATH'te ffmpeg.
 
 Çalışan örnek: `examples/film-demo/`. İçinde `scene.svg`, `spec.json`, `line1.mp3` ve `line1.json` (ses ve hizalama), `music.m4a` ve `demo.mp4` var. Demo iki plandan oluşur: önce gün doğumunu gösteren geniş plan, sonra çapraz geçişle yakın plan. İçinde Ken Burns zoom, paralaks, squash/stretch zıplama, anticipation ve overshoot ile el sallama, göz kırpma, lip-sync, hizalama dosyasından altyazı, müzik ve -14 LUFS ses normalizasyonu da gösterilir.
 
@@ -110,7 +110,7 @@ Gerekenler: Python 3.9+, `playwright` ve bir Chromium (`python -m playwright ins
 | `subtitleStyle` | — | `{size: 0.045 (H'nin oranı), color: "#fff", bg: "rgba(0,0,0,.55)", bottom: 0.07, font: "", speakerColor: "#ffd166"}` |
 | `titles` | `[]` | Bkz. §4.9. |
 | `audio` | — | `"dosya.mp3"` (eski biçim, t=0) ya da klip listesi (§4.10). |
-| `music` | — | `"muzik.mp3"` ya da `{file, volume: 0.35, fadeIn, fadeOut: 1.5, from, loop: true, t}`. |
+| `music` | — | `"muzik.mp3"` ya da `{file, volume: 0.35, fadeIn, fadeOut: 1.5, from, loop: true, t, duck, duckRamp: 0.25}` (ducking §4.10). |
 | `lipsync` | `[]` | Bkz. §4.11. |
 | `fade` | — | `{in: sn, out: sn, color: "#000"}`: filmin başında ve sonunda renge kararma. |
 | `crf` | 20 | x264 kalitesi (18 = çok iyi, 23 = küçük dosya). |

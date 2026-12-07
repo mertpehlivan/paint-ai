@@ -689,14 +689,15 @@ WCAG 2.3.3 (AAA, etkileşimden doğan animasyon) kaydırmaya bağlı büyük har
 | İhtiyaç | Araç |
 |---|---|
 | Tek öğenin görünür alana girerken belirmesi, ilerleme çubuğu, basit paralaks | CSS `animation-timeline: view()/scroll()` (+ `@supports`) |
-| Çok katmanlı, kameralı, sesli hikâyenin kaydırmayla oynatılması | paint-ai `--html --scroll` (JS, `applyFrame(t)`) |
+| Çok katmanlı, kameralı hikâyenin kaydırmayla oynatılması (sessiz) | paint-ai `--html --scroll` (JS, `applyFrame(t)`) |
 | Buton maskotu, hover/click tepkisi, boşta döngüsü | paint-ai `interactive` durum makinesi ya da küçük işte CSS `transition` |
 | Logo, ikon döngüsü, JS'siz bağımsız `.svg` | SMIL (toplam ≤ 5 sn ya da duraklat düğmesi, §3.4) |
 | Sosyal medya, sunum, her yerde aynı görünmesi gereken iş | MP4 (`film.py`) |
 
 **paint-ai'de:**
 - Kaydırmayla sürülen hikâye: `python SKILL_DIR/scripts/film.py spec.json hikaye.html --html --scroll`. Oynatıcı sayfa
-  kaydırmasını filmin zamanına eşler. Aynı spec MP4 de üretir, ikisi kare kare aynıdır.
+  kaydırmasını filmin zamanına eşler. Aynı spec MP4 de üretir, ikisi kare kare aynıdır. Kaydırma ve `interactive`
+  oynatıcıları sessizdir (ses geri sarmayı izleyemez); sesli web sürümü için düz `--html` kullan.
 - Etkileşimli illüstrasyon: spec'e `"interactive": {"idle": [t0, t1], "hover": [t0, t1], "click": [t0, t1]}` yaz ve
   `--html` ile dışa aktar. Boşta döngüsü tekrar eder; hover ileri oynayıp tutar, ayrılınca geri oynar; click segmentini
   bir kez oynatıp boşta durumuna döner.
@@ -719,16 +720,17 @@ Her maddenin ne anlama geldiği ve kalınca ne yapılacağı:
 | viewBox içinde | id'li katmanlar kadrajın dışına taşmıyor | Koordinat kaymasını düzelt ya da kamera kadrajını genişlet |
 | Kopuk `url(#id)` yok | Her `url(#x)`, `href="#x"` ve `aria-labelledby` başvurusu var olan bir id'ye gidiyor | Yazımı düzelt; ad alanı verdiysen başvuruları da ön ekle |
 | Yinelenen id yok | Her id bir kez tanımlı | Üreticide sayaçla benzersiz id üret (`f"{ad}-{i}"`) |
-| Döndürülen katmanların pivotu var | Spec'te `rotate` key'i olan her katmanın `pivot`'u, `data-pivot`'u ya da `(0,0)` orijinli grubu var | Parçayı pivotu `(0,0)`'da olacak şekilde çiz ya da `"pivot": [x, y]` ver |
+| Döndürülen katmanların pivotu var (elle bak; `qa.py` denetlemez) | Spec'te `rotate` key'i olan her katmanın `pivot`'u, `data-pivot`'u ya da `(0,0)` orijinli grubu var | Parçayı pivotu `(0,0)`'da olacak şekilde çiz ya da `"pivot": [x, y]` ver |
 | Yazı kontrastı | AA: normal 4.5:1, büyük 3:1, render edilmiş zemine göre | §4.4: yer, kontur, perde, gölge |
 | Değer / siluet okunurluğu | Değer dağılımı ve kısık göz karesi | Odakta kontrastı artır, uzuvları gövdeden ayır (§1.5) |
 | Okuma süresi | Altyazı ≥ max(1.8 sn, konuşma + 0.6 sn), başlık kartı ≥ 4 sn | Süreyi uzat ya da cümleyi böl (`docs/yonetmenlik.md` §4.5) |
 | Eksik id (spec) | Spec'teki her track ve katman adı SVG'de var | Adı düzelt ya da SVG'ye `<g id>` ekle |
-| Ses yüksekliği | `loudness` (−14 LUFS) tanımlı, müzik konuşmanın altında | Spec'e `"loudness": -14` ekle, müzik `volume` değerini düşür |
+| Ses yüksekliği | `--mp4` verilince çıktı −14 LUFS ±1.5 | Spec'e `"loudness": -14` ekle, müzik `volume` değerini düşür |
 
 ```
-python SKILL_DIR/scripts/qa.py scene.svg      # tek resim: lint + check sayfası + kontrast + kısık göz
-python SKILL_DIR/scripts/qa.py spec.json      # film: yukarıdakiler + spec doğrulaması (okuma süresi, eksik id, pivot)
+python SKILL_DIR/scripts/qa.py scene.svg --focus x,y,w,h    # tek resim: lint + check sayfası + kontrast + odak
+python SKILL_DIR/scripts/qa.py spec.json --mp4 film.mp4     # film: sahne SVG'lerine lint + spec (okuma süresi) + orta kare (eksik id, JS) + MP4 süresi ve LUFS
+python SKILL_DIR/scripts/qa.py spec3d.json --mp4 film.mp4   # 3D film: film3d --dump + orta kare (model, klip, kemik, WebGL) + kadraj tablosu + MP4
 ```
 
 Liste "geçti" dese bile görme işi bitmez. `qa.py` yapısal hatayı bulur, güzelliği ölçmez. Check sayfasını yine Read ile aç.

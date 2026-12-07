@@ -1,6 +1,7 @@
 """Render an SVG file to PNG with headless Chrome/Edge (no extra Python deps).
 
 Usage: python render.py input.svg [output.png] [--scale 1.0] [--check] [--focus x,y,w,h] [--crop x,y,w,h]
+       python render.py kare.png --check [--focus ...] [--crop ...]   # hazır PNG/JPG (film --still karesi)
 Width/height come from the SVG's width/height attributes or its viewBox.
 
 --check  ölçülebilir öz-eleştiri sayfası (<çıktı>.check.png, Pillow gerekir):
@@ -65,6 +66,12 @@ def main():
     a = ap.parse_args()
     scale = a.scale
     src = Path(a.src).resolve()
+    if src.suffix.lower() in (".png", ".jpg", ".jpeg"):   # hazır kare (ör. film.py --still): render yok, yalnız kontrol/kırp
+        if a.check:
+            check_sheet(src, a.focus)
+        for i, c in enumerate(a.crop):
+            crop(src, c, i if len(a.crop) > 1 else None)
+        return
     out = Path(a.out).resolve() if a.out else src.with_suffix(".png")
     text = src.read_text(encoding="utf-8")
     w, h = svg_size(text)

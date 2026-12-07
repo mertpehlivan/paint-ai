@@ -92,6 +92,7 @@ python scripts/voice.py tts dialog.json --out ses --start 0.5 --gap 0.4
 - `ses/l01.json` … `alignment` (karakter başına başlangıç/bitiş sn), `words` (kelime zamanları), `duration`
 - `ses/manifest.json` … her satırın film içindeki başlangıcı (`t`) ve süresi
 - `ses/film-audio.json` … `film.py` spec'ine eklenecek hazır `audio`, `lipsync`, `subtitles` blokları
+- `ses/film.srt` … teslim için altyazı dosyası
 
 Satırlar art arda yerleştirilir: `t(n+1) = t(n) + süre(n) + pause_after`. Filmin toplam süresini `manifest.json` → `total`'dan al, kamera ve karakter hareketlerini bu zamanlara göre yaz.
 
@@ -107,7 +108,7 @@ python scripts/voice.py music "ağır, hüzünlü ney taksimi, 16. yüzyıl" --l
 
 ### Anahtarsız deneme (`--dry-run`)
 
-Her komut `--dry-run` alır: API çağrılmaz, ffmpeg ile kısa ton/sessiz MP3 ve tahmini zamanlama (~14 karakter/sn) üretilir. Hikâye ritmini, kamera zamanlamasını ve dudak senkronunu krediye dokunmadan test etmek için önce dry-run ile filmi kur, sonra gerçek seslerle tekrar üret (zamanlar biraz değişir; `film-audio.json`'ı yeniden yapıştır).
+`tts`, `sfx` ve `music` `--dry-run` alır: API çağrılmaz, ffmpeg ile kısa ton/sessiz MP3 ve tahmini zamanlama (~14 karakter/sn) üretilir. Hikâye ritmini, kamera zamanlamasını ve dudak senkronunu krediye dokunmadan test etmek için önce dry-run ile filmi kur, sonra gerçek seslerle tekrar üret (zamanlar biraz değişir; `film-audio.json`'ı yeniden yapıştır).
 
 ## Filme bağlama
 
@@ -120,7 +121,7 @@ Her komut `--dry-run` alır: API çağrılmaz, ffmpeg ile kısa ton/sessiz MP3 v
     {"file": "ses/l01.mp3", "t": 0.5},
     {"file": "ses/davul.mp3", "t": 0.0, "volume": 0.6}
   ],
-  "music": {"file": "ses/muzik.mp3", "volume": 0.25, "fade_out": 2.0},
+  "music": {"file": "ses/muzik.mp3", "volume": 0.25, "fadeOut": 2.0},
   "lipsync": [{"layer": "yeniceri-agiz", "closed": "yeniceri-agiz-kapali", "alignment": "ses/l02.json", "t": 7.76}],
   "subtitles": [{"from": "ses/l02.json", "t": 7.76, "speaker": "Yeniçeri"}]
 }

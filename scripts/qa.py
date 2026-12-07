@@ -2,6 +2,7 @@
 
     python qa.py scene.svg [--focus x,y,w,h]          # resim
     python qa.py spec.json [--mp4 film.mp4]           # film (her sahne SVG'si + spec + isteğe bağlı çıktı)
+    python qa.py spec3d.json [--mp4 film.mp4]         # 3D film ("models" varsa film3d.py ile doğrular)
 
 Resim:  svglint (yapı, kopuk parça, teğet, kontrast) → render.py --check (değer dağılımı, odak) → özet
 Film:   her sahnenin SVG'si için svglint → film.py --dump (spec doğrulama, okuma süresi uyarıları)
@@ -73,6 +74,8 @@ def check_image(svg, focus):
 def check_spec(spec_path, mp4):
     spec = json.loads(Path(spec_path).read_text(encoding="utf-8"))
     base = Path(spec_path).parent
+    if "models" in spec:
+        return check_spec3d(spec_path, spec, mp4)
     svgs = [spec.get("svg")] + [s.get("svg") for s in spec.get("scenes", [])]
     for s in dict.fromkeys(x for x in svgs if x):
         lint(base / s)
@@ -96,6 +99,34 @@ def check_spec(spec_path, mp4):
         code, out2 = run(HERE / "film.py", spec_path, Path(td) / "mid.png", "--still", f"{(dur or 2) / 2:.2f}")
         row("✖" if code else "✔", "çalışma zamanı (bulunmayan id, JS hatası, bilinmeyen ease/loop)",
             out2.strip().splitlines()[-1][:200] if code else "")
+    check_mp4(mp4, dur)
+
+
+def check_spec3d(spec_path, spec, mp4):
+    base = Path(spec_path).parent
+    for key in ("backgroundSvg", "overlaySvg"):
+        if isinstance(spec.get(key), str):
+            lint(base / spec[key])
+    code, out = run(HERE / "film3d.py", spec_path, "x", "--dump")
+    if code:
+        row("✖", "3D spec doğrulama (film3d)", out.strip().splitlines()[-1][:200])
+        return
+    row("✔", "3D spec doğrulama (film3d: alanlar, klipler, ses dosyaları)")
+    warns = [l.split("warning:", 1)[1].strip() for l in out.splitlines() if "warning:" in l]
+    if warns:
+        row("!", "spec uyarıları", "; ".join(warns[:3])[:200])
+    dur = spec.get("duration")
+    with tempfile.TemporaryDirectory() as td:
+        code, out2 = run(HERE / "film3d.py", spec_path, Path(td) / "mid.png", "--still", f"{(dur or 2) / 2:.2f}")
+        row("✖" if code else "✔", "3D çalışma zamanı (model yükleme, klip/kemik adı, WebGL)",
+            out2.strip().splitlines()[-1][:200] if code else "")
+        for l in out2.splitlines():
+            if "framing" in l:
+                row("·", "kadraj tablosu", l.split("framing", 1)[1].strip())
+    check_mp4(mp4, dur)
+
+
+def check_mp4(mp4, dur):
     if mp4:
         probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", mp4],
                                capture_output=True, text=True)

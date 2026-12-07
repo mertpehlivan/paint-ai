@@ -140,7 +140,7 @@ Sayfanın ajana koyduğu kurallar: API anahtarı isteme, `sudo` kullanma, Pro pl
 
 Uzak ve yerel MCP ikisi de `meshy` adını kullanır; aynı anda yalnızca biri kurulu olabilir. Yerel MCP için Node 18+ gerekir.
 
-**paint-ai önerisi:** modül, `scripts/voice.py` gibi standart kütüphaneyle doğrudan REST çağıran bir `scripts/meshy.py` olsun. Böylece global npm paketi ya da MCP kurmak gerekmez. CLI ve MCP, kullanıcı tercih ederse diye alternatif olarak kalır.
+**paint-ai'de:** `scripts/meshy.py`, `scripts/voice.py` gibi standart kütüphaneyle doğrudan REST çağırır. Global npm paketi ya da MCP kurmak gerekmez. CLI ve MCP, kullanıcı tercih ederse diye alternatif olarak kalır.
 
 ### 2.4 Claude için zorunlu onay kuralları
 
@@ -418,7 +418,7 @@ Adım başına maliyet aşağıda. Her ücretli adımdan önce kullanıcıya sor
 - Prompt'a "A-pose, full body, arms away from body, no base/pedestal, facing front" ekle. Rigging Check'in kurallarıyla birebir örtüşüyor.
 - Animasyon kütüphanesindeki klipleri **ayrı ayrı istemek yerine tek `action_ids` isteğinde** topla: tek dosya, tek indirme, aynı maliyet.
 - Bir film için gereken klipleri baştan shot list'ten çıkar (bkz. `docs/film-yapimi.md` §1). Rig'in 3 günlük süresi dolarsa animasyon eklemek için yeniden rig gerekir (+5).
-- Dosya adı düzeni: `meshy/<karakter>/<task_id>-rig.glb`, `…-anim.glb`. Görev JSON'unu da (`task.json`) yanına kaydet. İçinde `consumed_credits` ve `input` var; tekrar üretmek gerekirse aynı parametreler kullanılır.
+- Dosya düzeni (`meshy.py --out <klasör>`): `model/model_glb.glb`, `rig/rigged_character_glb.glb`, `animation_glb.glb`. Görev id'leri, harcanan kredi ve dosyalar `meshy-state.json`'da tutulur; `meshy.py task <id>` görev JSON'unu (`consumed_credits`, `input`) yeniden getirir.
 - İki karakter aynı sahnedeyse her biri ayrı rig ve ayrı animasyon görevidir. three.js'te ayrı ayrı yüklenir.
 - Dört ayaklılar için `animation_type:"quadruped"` kullanılır ve kütüphaneden `rig_type:"quadruped"` klipler seçilir.
 
@@ -437,7 +437,7 @@ spec3d.json ──► Python (Playwright) ──► Chromium sayfası (three.js)
                     └──► ffmpeg (image2pipe → libx264 yuv420p) + ElevenLabs sesleri + müzik → MP4
 ```
 
-Ek kurulum gerekmez. Playwright ve Chromium, `film.py` için zaten kurulu. three.js tek bir ES modül dosyası ve birkaç addon'dur; sabit bir sürüm (ör. r17x) `scripts/vendor/three/` altına konup repoya eklenir. Bu dosyaları ilk kez indirmek bir indirme işlemidir ve kullanıcıya sorulur. CDN de kullanılabilir ama çevrimdışı ve tekrarlanabilir render için vendoring daha iyi.
+Ek kurulum gerekmez. Playwright ve Chromium, `film.py` için zaten kurulu. three.js repoya konmaz: sayfa sabit sürümü (`0.170.0`) jsDelivr CDN'inden import eder, ilk render internet ister. Çevrimdışı çalışmak için npm'den indirilmiş bir `three` paketinin klasörünü `--three <klasör>` ile ver (indirme kullanıcıya sorulur).
 
 **Yerel dosya servisi:** Chromium, `file://` üzerinden ES modül import'unu ve `fetch`'i engeller. HTTP sunucusu açmak yerine Playwright'ın `page.route("http://paint.local/**", handler)` özelliğiyle GLB, doku ve JS dosyaları diskten servis edilir. Böylece ne port ne de ayrı bir süreç gerekir.
 
@@ -699,6 +699,7 @@ Bilinmeyen alanlar, film.py'de olduğu gibi **uyarı** verir.
 | `file` | — | GLB/GLTF yolu (spec dosyasına göre) ya da `http(s)` URL. Aynı dosya birden çok modelde kullanılırsa bir kez yüklenir ve `SkeletonUtils.clone` ile kopyalanır. |
 | `position`, `rotation`, `scale` | `[0,0,0]`, `[0,0,0]`, `1` | Dünya konumu, derece cinsinden Euler XYZ dönüşü, sayı ya da `[x,y,z]` ölçek. glTF karakterleri +Z'ye bakar; kamera +Z tarafındaysa karakter kameraya bakar. |
 | `lipsync` | yok | 3D yüz dudak senkronu (morph target ya da çene kemiği): `{"alignment": "ses/l01.json", "t": 1.5, "preset": "arkit"}` (ARKit adları: `jawOpen`, `mouthFunnel`, `mouthPucker`...), `"preset": "oculus"` (`viseme_aa`, `viseme_PP`...), kendi eşlemen `"morphs": {"A": {"Surprised": 1}, "O": {...}}` (preset'in üstüne yazar; eksik viseme'ler 2D setteki gibi geri düşer) ya da morph yoksa çene/kafa kemiği: `{"alignment": ..., "jaw": "Jaw", "jawAxis": "x", "jawDeg": 18}` (açıklık A 1, O 0.75, E 0.55, I 0.35, MBP 0). Zamanlama 2D ile aynıdır (ikişer kare, öncelik, 1 kare önden); şekiller arası ~60 ms karışır ve klibin pozunun üstüne eklenir. Modelde hiçbir morph adı yoksa hata, modeldeki morph adlarını listeler. Morph adları esnek eşlenir: büyük/küçük harf, `mouthSmileLeft` = `mouthSmile_L` = `mouthSmileL`, `blendShape1.jawOpen` gibi önekler. KTX2/Basis sıkıştırmalı dokular (ARKit yüz taramaları) yüklenir. Gerçek ARKit yüzüyle (three.js `facecap.glb`) denendi: `examples/film3d-demo/spec3d-arkit.json`. Kendi eşlemende M/B/P için `mouthClose` kullanma: ARKit'te o şekil yalnız `jawOpen` ile birlikte geçerlidir, çene kapalıyken dudakları şişirir; `mouthPress` + az `mouthRoll` kullan. |
+| `framing` | `auto` | Otomatik kadraj tablosu: `body` (tam boy), `bust`, `head`. `auto` kemiksiz, küp kutulu modeli kafa sayar; bkz. §8.5. |
 | `fit` | yok | Meshy ve diğer yapay zekâ modellerini normalize eder: `1.75` (metre cinsinden hedef boy) ya da `{"height": 1.75, "ground": true, "center": true}`. Model bağlama pozundaki kutusuna göre ölçeklenir, ayakları y=0'a oturur, pivotu x/z'de ortalanır. Rastgele ölçek ve kayık pivotla gelen modellerde ilk iş budur. Gerçek boylar: insan 1.7–1.8, çocuk 1.1–1.3, kedi 0.25–0.3, at 1.6 (omuz), araba 1.5. `scale` bunun üstüne çarpılır. Sonuç günlükte `fit robot: 3.10x4.46x2.69 -> x0.403` olarak yazılır. |
 | `clips` | `[]` | Animasyon segmentleri (aşağıda). Klip adı yerine dizge de yazılabilir: `"clips": ["Idle"]` (tüm film boyunca döngü). |
 | `tracks` | — | Key listesi: `{"t", "position"/"pos", "rotation"/"rot", "scale", "ease", "hold"}`. Kurallar film.py ile aynıdır: her özellik ayrı kanaldır ve bir key'in `ease` değeri o key'e varan segmenti şekillendirir. Easing adları film.py'deki gibidir (`docs/film-yapimi.md` §2). |
@@ -744,7 +745,9 @@ Liste olarak yazılırsa key listesidir. Nesne olarak yazılırsa:
 - Mesafe: d = (görünen yükseklik / 2) / tan(fov / 2). Dikey karede özne genişliği de sığdırılır; `letterbox` varsa hesap çubukların arasındaki alana göre yapılır.
 - `angle`: `eye` 0°, `low` −15° (kahraman, güç), `worm` −40°, `high` +25° (küçültme, yalnızlık), `bird` +70°, `overhead` 89° ya da sayı (derece). Kamera zeminin altına inmez.
 - `azimuth`: modelin önüne göre derece (0 = tam önden, 30–45 = üç çeyrek, 90 = profil); modelin `rotation` y değeri hesaba katılır. `dutch`: roll (derece). `subject` verilmezse ilk model.
-- Ölçekler tam boy bir özneye göredir. Yalnız kafa ya da büst olan modelde `full` öznenin tamamını verir, daha yakını için açık `position`/`target` kullan.
+- Ölçekler tam boy bir özneye göredir; kafa ve büst modelleri kendi tablosunu kullanır:
+- **Kafa ve büst modelleri (`framing`):** model alanı `framing`: `auto` (varsayılan), `body`, `bust`, `head`. `auto`'da kalça/omurga/bacak kemiği olan model `body`; kemiksiz ve kutusu kabaca küp olan (en kısa kenar ≥ 0,55 × en uzun) model `head` sayılır; sonuç logda `framing <id>: head (auto)` diye yazar. Büst (göğüsten yukarı heykel, kemiksiz büst taraması) kendiliğinden algılanmaz, `"framing": "bust"` yaz. `head` tablosu (görünen yükseklik × kafa boyu): `establishing` 8, `wide` 3, `full` 1,4 (kafa ortada, payla), `medium-full` 1,25, `medium` 1,1, `medium-close` 0,85, `close` 0,62 (alın kesilir, gözden çeneye), `extreme-close` 0,34 (gözler). `bust` tablosu: `full` 1,3, `medium` 1,0, `medium-close` 0,8, `close` 0,55 (yüz), `extreme-close` 0,2 (gözler).
+- **`focus`:** shot key'inde bakılacak bölge: `eyes`, `mouth` ya da `center`. Konuşan yüzde `{"shot": "close", "focus": "mouth"}` dudak senkronunu ortalar. Oranlar kutudan tahmin edilir (kafada göz %51, ağız %17 yükseklik); gerçek değer modele göre kayarsa `target: "yuz:Head"` gibi kemik ya da açık `[x,y,z]` ver.
 - Shot key'i kameranın tamamını belirtir: kendi `fov`'unu ve `roll`'unu (dutch yoksa 0) açıkça yazar. Plan değiştirmek için iki shot key'i arasına kısa bir aralık koy (kesme için 0.05 sn, kamera hareketi için 1–3 sn).
 
 **Hedef ve merkez referansları:** `[x,y,z]`; `"robot"` (modelin o anki gövde ortası); `"robot:Head"` (kemiğin o anki dünya konumu; yakın planda baş takibi); ya da `{"model": "robot", "bone": "Head", "offset": [0, 0.1, 0]}`. Kemik adları `--list-clips` çıktısında ya da hata mesajında listelenir. GLTFLoader adlardaki `: . / [ ]` karakterlerini siler; örneğin `mixamorig:Head` `mixamorigHead` olur. Aynı adı taşıyan iki düğümden ikincisine `_1` eklenir.
@@ -795,10 +798,10 @@ Her biri bir SVG yolu (`"arka.svg"`), bir nesne ya da nesne listesi olabilir. Ne
 
 Senaryo: §4'teki iş akışıyla bir yeniçeri üretildi, riglendi ve animasyon görevine `action_ids` ile üç aksiyon verildi. **ID'leri ve key'leri her seferinde kütüphaneden çek** (§3.8). Burada kullanılan `Big_Wave_Hello` (28) dokümandaki örnektir. Diğer klip adlarını `--list-clips` çıktısından al.
 
-1. `animation_glb_url` hemen indirilir, ör. `meshy/yeniceri/ANIM_TASK_ID-anim.glb`; görev JSON'u da yanına kaydedilir. Rigging'in bedava `walking_glb_url` dosyası da indirilebilir. Bu ayrı bir dosyadır ve içindeki klibin adı `Walking`'dir.
+1. `animation_glb_url` hemen indirilir, ör. `meshy-models/yeniceri/animation_glb.glb`; görev id'leri ve harcanan kredi aynı klasördeki `meshy-state.json`'a yazılır. Rigging'in bedava `walking_glb_url` dosyası da indirilebilir. Bu ayrı bir dosyadır ve içindeki klibin adı `Walking`'dir.
 2. Klip adlarına bakılır (örnek çıktı):
    ```
-   python SKILL_DIR/scripts/film3d.py --list-clips meshy/yeniceri/ANIM_TASK_ID-anim.glb
+   python SKILL_DIR/scripts/film3d.py --list-clips meshy-models/yeniceri/animation_glb.glb
      animation clips (3):
        #0   Idle ...            #1   Big_Wave_Hello ...            #2   Walking ...
      skin #0: 24 joints ...: Hips, Spine, ..., Head, ...
@@ -814,7 +817,7 @@ Senaryo: §4'teki iş akışıyla bir yeniçeri üretildi, riglendi ve animasyon
      "backgroundSvg": {"svg": "meydan.svg", "camera": [{"t": 0, "view": [0,0,1280,720]}, {"t": 14, "view": [80,60,1100]}]},
      "ground": {"type": "shadow", "shadowOpacity": 0.4},
      "models": [{
-       "id": "yeniceri", "file": "../meshy/yeniceri/ANIM_TASK_ID-anim.glb", "inPlace": true,
+       "id": "yeniceri", "file": "../meshy-models/yeniceri/animation_glb.glb", "inPlace": true,
        "rotation": [0, 20, 0],
        "clips": [
          {"name": "Idle",           "t0": 0,   "t1": 4.4},

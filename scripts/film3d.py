@@ -79,7 +79,7 @@ def norm_materials(mats, where):
     return out
 
 
-MODEL_KEYS = {"id", "file", "position", "rotation", "scale", "fit", "lipsync", "clips", "tracks", "shading", "outline",
+MODEL_KEYS = {"id", "file", "position", "rotation", "scale", "fit", "framing", "lipsync", "clips", "tracks", "shading", "outline",
               "castShadow", "receiveShadow", "inPlace", "t0", "t1", "show", "materials", "comment", "_comment", "notes"}
 CLIP_KEYS = {"name", "clip", "t0", "t1", "start", "end", "from", "speed", "loop", "fade", "fadeIn",
              "fadeOut", "fadeEase", "weight", "inPlace", "comment", "_comment"}
@@ -249,6 +249,12 @@ def norm_bloom(b):
             "threshold": num(b.get("threshold", 0.85), "bloom.threshold")}
 
 
+def framing_of(v, where):
+    if v not in ("auto", "body", "bust", "head"):
+        die(f"{where}.framing: auto | body | bust | head (got {v!r})")
+    return v
+
+
 def norm_fit(f, where):
     """fit: 1.75  or  {"height": 1.75, "ground": true, "center": true}  -> normalise an AI/Meshy model."""
     if f is None or f is False:
@@ -359,6 +365,7 @@ def norm_model(m: dict, i: int, base_dir: Path, D: float, default_ease: str, fil
         "rotation": vec3(m.get("rotation"), f"{where}.rotation", [0, 0, 0]),
         "scale": vec3(scale, f"{where}.scale"),
         "fit": norm_fit(m.get("fit"), where),
+        "framing": framing_of(m.get("framing", "auto"), where),
         "lips": norm_lipsync3d(m.get("lipsync"), where, base_dir, fps),
         "clips": clips,
         "ch": norm_vec_track(m.get("tracks") or [], f"{where}.tracks", default_ease, MODEL_PROPS),
@@ -447,7 +454,10 @@ def shot_keys(keys: list, cam: dict, first_model) -> list:
             ang = ANGLES[ang]
         fov = lens_fov(num(k["lens"], "lens")) if "lens" in k else num(k.get("fov", base_fov), "fov")
         span, anchor = SHOTS[shot]
-        ref = {"shot": shot, "model": str(subject), "span": span, "anchor": anchor,
+        focus = k.pop("focus", None)
+        if focus not in (None, "eyes", "mouth", "center"):
+            die(f"camera key focus: eyes | mouth | center (got {focus!r})")
+        ref = {"shot": shot, "model": str(subject), "span": span, "anchor": anchor, "focus": focus,
                "elev": num(ang, "angle"), "azimuth": num(k.pop("azimuth", 0), "azimuth"), "fov": fov}
         k.pop("lens", None)
         k["fov"] = fov                  # the framing was solved for this fov: key it explicitly
@@ -887,7 +897,13 @@ async function main() {
   for (const M of models) {
     const b = new THREE.Box3().setFromObject(M.holder, true);
     M.centerLocal = M.holder.worldToLocal(b.getCenter(new THREE.Vector3()));
-    M.height = b.max.y - b.min.y; M.width = Math.max(b.max.x - b.min.x, b.max.z - b.min.z);
+    M.height = b.max.y - b.min.y; M.width = Math.max(b.max.x - b.min.x, b.max.z - b.min.z); M.widthX = b.max.x - b.min.x;
+    M.framing = M.m.framing;
+    if (M.framing === 'auto') {      // rigged with legs/hips -> body; unrigged and roughly as deep/wide as tall -> head
+      const dims = [b.max.x - b.min.x, M.height, b.max.z - b.min.z], mn = Math.min(...dims), mx = Math.max(...dims);
+      M.framing = M.bones.some(n => /hips|pelvis|spine|thigh|leg/i.test(n)) ? 'body' : (mn / mx > 0.55 ? 'head' : 'body');
+      info.framing = (info.framing || []).concat([`${M.m.id}: ${M.framing} (auto; set models[].framing to override)`]);
+    }
     const im = info.models.find(x => x.id === M.m.id); im.size = b.getSize(new THREE.Vector3()).toArray().map(v => +v.toFixed(3));
     box.union(b);
     for (const k of (M.m.ch.position || [])) {    // include where the model walks to
@@ -961,12 +977,31 @@ async function main() {
   const camCh = {}; for (const [k, v] of Object.entries(C.ch)) camCh[k] = chan(v);
   const orbits = C.orbits.map(o => Object.assign({}, o, { f: easeFn(o.ease) }));
   const tmp = new THREE.Vector3();
+  // head / bust subjects: [visible height x subject height, target height as a fraction from the bottom]
+  const SHOT_TABLES = {
+    head: { establishing: [8, .5], 'extreme-wide': [8, .5], wide: [3, .5], long: [3, .5], full: [1.4, .5],
+            'medium-full': [1.25, .5], cowboy: [1.25, .5], medium: [1.1, .5], 'medium-close': [.85, .47],
+            close: [.62, .42], 'close-up': [.62, .42], 'extreme-close': [.34, .51] },
+    bust: { establishing: [8, .5], 'extreme-wide': [8, .5], wide: [3, .5], long: [3, .5], full: [1.3, .5],
+            'medium-full': [1.15, .5], cowboy: [1.15, .5], medium: [1, .52], 'medium-close': [.8, .6],
+            close: [.55, .72], 'close-up': [.55, .72], 'extreme-close': [.2, .8] } };
+  const FOCUS = { head: { eyes: .51, mouth: .17, center: .5 }, bust: { eyes: .8, mouth: .66, center: .5 },
+                  body: { eyes: .935, mouth: .9, center: .5 } };
   function resolveShot(v) {    // auto-framing from the subject's box: span, headroom, distance, angle
     const M = byId[v.model]; M.holder.localToWorld(tmp.copy(M.centerLocal));
-    const h = M.height, cy = tmp.y, top = cy + h / 2, cx = tmp.x, cz = tmp.z;
-    let span = v.span * h;
-    if (v.anchor === 'center') span = Math.max(span, M.width * 1.25 * H / W);
-    const ty = v.anchor === 'center' ? cy : v.anchor === 'eyes' ? top - 0.065 * h : top + 0.08 * span - span / 2;
+    const h = M.height, cy = tmp.y, top = cy + h / 2, bot = cy - h / 2, cx = tmp.x, cz = tmp.z;
+    const tab = SHOT_TABLES[M.framing];
+    let span, ty;
+    if (tab) {
+      const [k, yf] = tab[v.shot]; span = k * h;
+      if (k >= 1) span = Math.max(span, M.widthX * 1.15 * H / W);
+      ty = bot + (v.focus ? FOCUS[M.framing][v.focus] : yf) * h;
+    } else {
+      span = v.span * h;
+      if (v.anchor === 'center') span = Math.max(span, M.width * 1.25 * H / W);
+      ty = v.focus ? bot + FOCUS.body[v.focus] * h
+         : v.anchor === 'center' ? cy : v.anchor === 'eyes' ? top - 0.065 * h : top + 0.08 * span - span / 2;
+    }
     const hEff = S.letterbox ? Math.min(H, W / S.letterbox.ratio) : H;      // frame inside the cinemascope bars
     const d = (span / 2) / Math.tan(v.fov * D2R / 2) * (H / hEff), el = v.elev * D2R, az = M.holder.rotation.y + v.azimuth * D2R;
     if (v.role === 'tgt') return [cx, ty, cz];
@@ -1212,6 +1247,8 @@ class Renderer3D:
                 log(f"model '{m['id']}': size {m['size']} | {m['bones']} bones | clips: {clips}")
             for f in self.info.get("fits") or []:
                 log(f"fit {f}")
+            for f in self.info.get("framing") or []:
+                log(f"framing {f}")
             for w in self.info.get("warnings") or []:
                 warn(w)
         W, H = norm["size"]

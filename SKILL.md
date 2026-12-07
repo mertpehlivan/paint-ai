@@ -1,6 +1,6 @@
 ---
 name: paint-ai
-description: Resmi SVG koduyla elle çizer, PNG'ye render eder, kendi gözüyle eleştirip düzeltir; istenirse çizimi canlandırıp sesli 2D film ya da 3D karakterli film (MP4) yapar. Süreyi kullanıcı belirler, üst sınır yoktur. Ses için ElevenLabs (anlatım, diyalog, efekt, müzik) ve açık lisanslı kütüphaneler (Openverse, Freesound, Wikimedia, Pixabay); 3D için Meshy veya ücretsiz CC0 modeller kullanır. Kullanıcı "çiz", "resim yap", "illüstrasyon", "poster", "minyatür", "karakter", "sahne", "kapak", "animasyon", "canlandır", "film yap", "kısa film", "belgesel", "klip", "3D", "dans eden karakter", "seslendir", "draw", "illustrate", "paint", "animate", "make a video/film" dediğinde ya da görsel bir sahne, figür, hikâye videosu istediğinde kesinlikle bu skill'i kullan. "Görsel" sözcüğü geçmese bile hikâyeyi resimle ya da videoyla anlatmak gerekiyorsa da kullan. 30'dan fazla üslubu destekler (Osmanlı minyatürü, ukiyo-e, sumi-e, suluboya, pop art, manga, pixel art, izometrik, gravür, vitray, Karagöz...).
+description: Resmi SVG koduyla elle çizer, PNG'ye render eder, kendi gözüyle eleştirip düzeltir; istenirse canlandırıp sesli 2D film, 3D karakterli film (MP4) ya da etkileşimli HTML animasyon yapar; konuşan karakterde 2D/3D dudak senkronu. Süreyi kullanıcı belirler, üst sınır yoktur. Ses için ElevenLabs (anlatım, diyalog, efekt, müzik) ve açık lisanslı kütüphaneler (Openverse, Freesound, Wikimedia, Pixabay); 3D için Meshy ya da ücretsiz CC0 model. Kullanıcı "çiz", "resim yap", "illüstrasyon", "poster", "minyatür", "karakter", "sahne", "kapak", "animasyon", "canlandır", "film yap", "kısa film", "belgesel", "klip", "3D", "konuşan karakter", "seslendir", "draw", "illustrate", "paint", "animate", "make a video/film" dediğinde ya da görsel bir sahne, figür, hikâye videosu istediğinde kesinlikle bu skill'i kullan. "Görsel" sözcüğü geçmese bile hikâyeyi resimle ya da videoyla anlatmak gerekiyorsa da kullan. 30'dan fazla üslup (Osmanlı minyatürü, ukiyo-e, sumi-e, pop art, manga, pixel art, gravür, vitray, Karagöz...).
 ---
 
 # paint-ai: çiz, bak, düzelt, canlandır
@@ -254,7 +254,7 @@ Sinema dilinin tam rehberi `docs/yonetmenlik.md`, `film.py` spec alanlarının t
 - Her görünen temasın sesi temas karesinde olsun; en fazla 1 kare (≈40 ms) kayabilir. Ortam sesi mekânla birlikte değişsin.
 - Filmde en az bir J-cut ya da L-cut olsun. J-cut: sonraki sahnenin sesi görüntüden önce başlar (sahnenin `audio` girdisine negatif `t`). L-cut: ses kesmeden sonra da devam eder (`duration` ile uzatılır).
 - **Müzik yerleşimi:** her müzik girişinin nerede başlayıp nerede bittiğini ve nedenini SHOTLIST'e yaz. Baştan sona müzik kullanma.
-- Müzik sesin 18–24 dB altında dursun (konuşma altında `volume` ≈ 0.1–0.25); master −14 LUFS (`film.py` normalize eder). Ducking ve film ortasında ses fade'i için ffmpeg tarifleri `docs/yonetmenlik.md` §5'te.
+- Müzik sesin 18–24 dB altında dursun (konuşma altında `volume` ≈ 0.1–0.25); master −14 LUFS (`film.py` normalize eder). Ducking spec'te: `music.duck` (§3D Miksaj). Gerçek sidechain ve film ortasında ses fade'i için ffmpeg tarifleri `docs/yonetmenlik.md` §5'te.
 
 *Yazı.* Altyazı ekranda en az max(1.8 sn, konuşma süresi + 0.6 sn) kalsın; satır başına en fazla 42 karakter, en fazla 2 satır. Başlık kartı en az 4 sn kalsın ve kenarlarda %5 güvenli alan bırakılsın. 480 px genişlikte de okunmalı.
 
@@ -268,7 +268,7 @@ Kaynak `docs/meshy-3d.md`. İskelet: `new_project.py --type film3d`.
    - Meshy yoksa veya kullanıcı kredi harcamak istemiyorsa: ücretsiz CC0 riglenmiş modeller (three.js RobotExpressive, Quaternius, Kenney). Örnek: `examples/hero-dance/`.
 2. `film3d.py --list-clips model.glb` klip, materyal, kemik adlarını ve morph target olup olmadığını verir (boyut `--still`/`--preview` günlüğünde yazar). Renkleri `models[].materials` ile değiştir. Meshy ve diğer yapay zekâ modelleri rastgele ölçek ve kayık pivotla gelir: her modele gerçek boyunu `fit` ile ver (`"fit": 1.75`; ayaklar y=0'a oturur, pivot ortalanır). Plastik görünüyorsa `materials` ile `roughness` 0.6–0.85, metal olmayan her şeyde `metalness: 0`.
 3. `spec3d.template.json` içinde klipleri sese bağla (`@l02`). Klipler arasında 0.3–0.5 sn `fadeIn`/`fadeOut` ver. Kamera `keys` veya `orbit` kullan; §3B'deki boyut, hareket, tempo ve tutma kuralları burada da geçerlidir.
-   - Kamerayı körlemesine konumlandırma: key'lere plan ölçeği yaz (`{"t": 4, "shot": "medium", "angle": "low", "azimuth": 30}`). Mesafe öznenin kutusundan hesaplanır, özne yürürse kamera izler. Ölçekler: `establishing`, `wide`, `full`, `medium-full`, `medium`, `medium-close`, `close`, `extreme-close`. Açılar: `eye`, `low`, `high`, `bird`, `worm`. `dutch` ile yatay eğiklik.
+   - Kamerayı körlemesine konumlandırma: key'lere plan ölçeği yaz (`{"t": 4, "shot": "medium", "angle": "low", "azimuth": 30}`). Mesafe öznenin kutusundan hesaplanır, özne yürürse kamera izler. Ölçekler: `establishing`, `wide`, `full`, `medium-full`, `medium`, `medium-close`, `close`, `extreme-close`. Açılar: `eye`, `low`, `high`, `bird`, `worm`. `dutch` ile yatay eğiklik. Yalnız kafa olan model otomatik algılanır (`framing: head`; büstte `"framing": "bust"` yaz), `close` yüzü verir; `focus: "mouth"` konuşan ağzı ortalar.
    - Görüş açısını `lens` (mm) ile seç: 24 geniş ve gergin, 35 anlatı, 50 doğal, 85 yakın plan ve portre. Aynı sahnede yakın plana geçerken lensi uzat (35 → 85); mesafe kendiliğinden ayarlanır.
    - Sinemaskop hissi için `"letterbox": 2.39` (çubuklar karenin içine çizilir, kadraj ona göre hesaplanır). Atmosfer: `style.bloom` 0.2–0.6 (neon, ateş, gün batımı), `style.vignette` 0.3–0.6.
 4. 2D üslupla birleştirmek için: SVG sahnesini `backgroundSvg` / `overlaySvg` olarak ver, `style.shading: "toon"` ve outline kullan.
@@ -342,7 +342,7 @@ Her kuralın nedeni yanında. Neden önemli olduklarını bil; kör kural olarak
 | `film.mp4` | H.264, kullanıcının istediği süre ve en-boy oranı |
 | `poster.png` | Filmin en güçlü karesi veya ayrı poster |
 | `film.srt` | Altyazı (diyalog varsa) |
-| `film.html` | İsteğe bağlı etkileşimli oynatıcı: `film.py spec.json film.html --html` (aynı motor, ses dosyaları yanında). Web sayfasında kaydırmayla oynasın: `--scroll`. Düğme/ikon gibi fare ile tepki versin: spec'e `interactive: {idle, hover, click}` aralıkları; üç bölümün sınır pozları aynı nötr poz olsun ki geçişte sıçrama olmasın |
+| `film.html` | İsteğe bağlı etkileşimli oynatıcı: `film.py spec.json film.html --html` (aynı motor, ses dosyaları yanında). Web sayfasında kaydırmayla oynasın: `--scroll`. Düğme/ikon gibi fare ile tepki versin: spec'e `interactive: {idle, hover, click}` aralıkları; üç bölümün sınır pozları aynı nötr poz olsun ki geçişte sıçrama olmasın. `--scroll` ve `interactive` oynatıcıları sessizdir |
 | `TREATMENT.md`, `SHOTLIST.md` | Tasarım kararları |
 | `CREDITS.md` | Her ses, model ve müzik + lisans + kaynak |
 | `FACTS.md` | Gerçeğe dayalı filmde iddia → kaynak listesi |
@@ -365,7 +365,7 @@ Her kuralın nedeni yanında. Neden önemli olduklarını bil; kör kural olarak
 | `scripts/new_project.py` | Proje iskeleti (`assets/templates/`) |
 | `scripts/render.py` | SVG → PNG; `--check` öz-eleştiri sayfası, `--focus` odak kontrastı, `--crop` yakın bakış |
 | `scripts/svglint.py` | Yapısal SVG taraması: id, NaN, kopuk parça, teğet, kadraj, filtre bölgesi, çizim sırası |
-| `scripts/qa.py` | Teslim öncesi tek komut kalite listesi: resim (lint + check + odak) ya da film (lint + spec + çalışma zamanı + MP4 süresi + LUFS) |
+| `scripts/qa.py` | Teslim öncesi tek komut kalite listesi: resim (lint + check + odak) ya da film; 2D ve 3D spec (`models` varsa film3d ile) için lint + spec + çalışma zamanı + MP4 süresi + LUFS |
 | `scripts/svgexport.py` | Yayın SVG'si: id izolasyonu, erişilebilirlik, ondalık bütçesi, font ve SMIL uyarıları |
 | `scripts/svgkit.py` | SVG yardımcıları: konturlu uzuv, pivot, sünger kaya, bitki, bulut, doku, çerçeve, kartuş |
 | `scripts/film.py` | SVG + spec → MP4 (`--preview`, `--strip`, `--still`, `--workers`); `--html` oynatıcı, `--scroll` |

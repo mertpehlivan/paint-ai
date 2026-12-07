@@ -2,8 +2,6 @@
 
 Bu belge paint-ai'nin 3D film (`scripts/film3d.py`) ve ses (`scripts/voice.py`, `scripts/sounds.py`) hattını uçtan uca bağlar. Plan ölçeklerinin anlamı, açıların psikolojisi, ışık ruh hâli ve ses tasarımının dramaturjisi [yonetmenlik.md](yonetmenlik.md) içinde; Meshy API'si [meshy-3d.md](meshy-3d.md) içinde; ElevenLabs komutları [elevenlabs.md](elevenlabs.md) içinde. Burada onları tekrar etmiyoruz, yalnız sayıya ve koda çeviriyoruz.
 
-> **(v4)** işaretli alanlar film3d/film.py'nin v4 sürümüyle gelir. Eski bir kopyada çalışıyorsan önce `python scripts/film3d.py spec3d.json x --dump` ile alanın tanındığını doğrula; tanınmayan alan "unknown field (ignored)" uyarısı verir.
-
 ---
 
 <!-- toc -->
@@ -40,7 +38,7 @@ Bu belge paint-ai'nin 3D film (`scripts/film3d.py`) ve ses (`scripts/voice.py`, 
 **Seçim kuralı.**
 
 1. **Varsayılan film3d.** Stilize karakter, toon/ligne claire, SVG arka plan üstünde 3D figür, dans/klip, belgesel ara planı: hepsi film3d ile biter. Ses, altyazı ve 2D katmanlar zaten bu hatta.
-2. **Blender'a ancak şu durumlarda geç:** (a) fotogerçekçi ışık şart (gerçek AO, GI, hacimsel ışık huzmesi, kostik); (b) gerçek optik DoF ve rack focus planın anlatım aracı; (c) 3D yüzde shape key ile dudak senkronu gerekiyor (film3d morph target ağırlığı süremez, bkz. [§8](#8-viseme-dudak-senkronu)); (d) rig onarımı, ağırlık boyama ya da BVH/Mixamo retargeting (çıktıyı GLB olarak alıp yine film3d'de oynatabilirsin); (e) sahne WebGL'in kaldıramayacağı kadar ağır (milyonlarca üçgen, yüzlerce ışık). Blender'ı tüm filmi değil, yalnız o planı render etmek için kullan; MP4'ü `film.py`'de `audio`/`titles` ile birleştir ya da ffmpeg'de kes-ekle.
+2. **Blender'a ancak şu durumlarda geç:** (a) fotogerçekçi ışık şart (gerçek AO, GI, hacimsel ışık huzmesi, kostik); (b) gerçek optik DoF ve rack focus planın anlatım aracı; (c) 3D yüzde dudak senkronunun ötesinde shape key animasyonu gerekiyor (kaş, göz, ifade; film3d morph ağırlığını yalnız model `lipsync` ile sürer, genel morph track'i yok, bkz. [§8](#8-viseme-dudak-senkronu)); (d) rig onarımı, ağırlık boyama ya da BVH/Mixamo retargeting (çıktıyı GLB olarak alıp yine film3d'de oynatabilirsin); (e) sahne WebGL'in kaldıramayacağı kadar ağır (milyonlarca üçgen, yüzlerce ışık). Blender'ı tüm filmi değil, yalnız o planı render etmek için kullan; MP4'ü `film.py`'de `audio`/`titles` ile birleştir ya da ffmpeg'de kes-ekle.
 3. **R3F/Remotion'ı ancak** proje zaten React/Remotion kod tabanıysa ya da 3D, veri sürümlü bir motion-graphics şablonunun küçük bir parçasıysa seç. paint-ai içinde ek bir değer katmaz.
 
 Blender iskeleti (yalnız 2. maddede):
@@ -75,7 +73,7 @@ blender -b -P render_plan.py -- hero.glb out/plan03_#### 24 120
 | Orta boy köpek (omuz) | 0,50–0,60 | Sandalye oturağı | 0,45 |
 | At (omuz/cidago) | 1,50–1,65 | Bir kat | 3,0 |
 
-Değerler yaklaşık ortalamalardır; stilize karakterde (büyük kafa, chibi) "göz hizası" oranı değişir, bkz. [§4.3](#43-otomatik-kadraj-shot-v4).
+Değerler yaklaşık ortalamalardır; stilize karakterde (büyük kafa, chibi) "göz hizası" oranı değişir, bkz. [§4.3](#43-otomatik-kadraj-shot).
 
 ### 2.3 Formül
 
@@ -90,7 +88,7 @@ pos.z    = z_hedef − (min.z + max.z)/2 · s       # z merkezini hedefe
 
 Örnek: `--still` logu `size [0.62, 1.94, 0.41]`, ayaklar y = −0,97'de. Hedef 1,75 m → `s = 1.75/1.94 = 0.902`; `pos.y = 0 − (−0.97)·0.902 = 0.875`. Spec: `"scale": 0.902, "position": [0, 0.875, 0]`.
 
-**(v4) `fit`** bu hesabı kendisi yapar:
+**`fit`** bu hesabı kendisi yapar:
 
 ```json
 {"id": "kedi", "file": "kedi.glb", "fit": 0.25}
@@ -197,7 +195,7 @@ Duygusal kullanım tablosu [yonetmenlik.md §3.4](yonetmenlik.md#34-lens--fov-ps
 
 **Dikkat:** 24 mm'lik **yüksekliği** esas alan bu eşleme 16:9 kadrajda yatayda gerçek bir tam kare gövdeden daha geniş görür (görüntü 42,7 mm genişliğinde bir sensör gibi davranır). Sinema kamerası gibi **yatayı** eşlemek istersen: `fov_v = 2·atan((36·H/W) / (2f))`; 16:9'da `2·atan(10.125/f)`, yani 50 mm → 22,9°.
 
-**(v4) `lens`:** kamerada üst düzeyde ya da tek bir key'de milimetre ver; film3d bunu yukarıdaki formülle `fov`'a çevirir. Aynı yerde hem `lens` hem `fov` verme.
+**`lens`:** kamerada üst düzeyde ya da tek bir key'de milimetre ver; film3d bunu yukarıdaki formülle `fov`'a çevirir. Aynı yerde hem `lens` hem `fov` verme.
 
 ```json
 "camera": {"lens": 35, "keys": [{"t": 0, "position": [0, 1.6, 6], "target": "asker"},
@@ -218,9 +216,9 @@ Duygusal kullanım tablosu [yonetmenlik.md §3.4](yonetmenlik.md#34-lens--fov-ps
 - **Rack focus:** odak mesafesini 0,5–1,5 sn'de `easeInOutSine` ile kaydır. Motivasyondan (bakış, ses) 4–8 kare sonra başlat. Blender'da `cam.data.dof.focus_distance` key'lenir ya da `focus_object` iki boş nesne arasında değiştirilir.
 - **film3d'de taklit:** arka planı `backgroundSvg` olarak ver ve SVG'nin içinde `feGaussianBlur` uygula (sabit bulanıklık). Derinliğe bağlı gerçek bulanıklık yok.
 
-### 4.3 Otomatik kadraj: `shot` (v4)
+### 4.3 Otomatik kadraj: `shot`
 
-**(v4)** Kamera key'i konum yerine plan ölçeği alabilir:
+Kamera key'i konum yerine plan ölçeği alabilir:
 
 | Alan | Değer | Anlamı |
 |---|---|---|
@@ -271,6 +269,8 @@ hedef  = (cx, ty, cz)
 - **Portre (9:16) ve geniş özne:** merkez çapalı planlarda (`establishing`, `wide`, `full`) genişlik koşulu devreye girer: araba ya da iki kişi kadraja yatayda sığar. Üst çapalı planlarda bu düzeltme yoktur; dikey kadrajda `medium` plan yine 0,62·h yüksekliği gösterir, yanlar dar kalır.
 - **Göz hizası** katı anlamıyla kamera yüksekliğinin göz hizasında (≈ ayak + 0,93·h) olmasıdır. `eye` açısı kamerayı **hedef noktasının** hizasına koyar: `full` planda bu kalça yüksekliğidir. Gerçek göz hizası istiyorsan `angle`'a küçük bir pozitif değer ver ya da `position`'ı elle yaz.
 - **Stilize oranlar:** chibi/iri kafalı karakterde gözler baş üstünden 0,065·h değil 0,15–0,25·h aşağıdadır; `extreme-close` alnı çeker. Böyle karakterde `close`/`extreme-close` key'ine `"target": "model:Head"` (kemik) ekle; sabit orandan daha güvenilirdir.
+- **Kafa ve büst modelleri (`framing`):** model alanı `framing`: `auto` (varsayılan), `body`, `bust`, `head`. `auto`'da kalça/omurga/bacak kemiği olan model `body`; kemiksiz ve kutusu kabaca küp olan (en kısa kenar ≥ 0,55 × en uzun) model `head` sayılır; sonuç logda `framing <id>: head (auto)` diye yazar. Büst (göğüsten yukarı heykel, kemiksiz büst taraması) kendiliğinden algılanmaz, `"framing": "bust"` yaz. `head` tablosu (görünen yükseklik × kafa boyu): `establishing` 8, `wide` 3, `full` 1,4 (kafa ortada, payla), `medium-full` 1,25, `medium` 1,1, `medium-close` 0,85, `close` 0,62 (alın kesilir, gözden çeneye), `extreme-close` 0,34 (gözler). `bust` tablosu: `full` 1,3, `medium` 1,0, `medium-close` 0,8, `close` 0,55 (yüz), `extreme-close` 0,2 (gözler).
+- **`focus`:** shot key'inde bakılacak bölge: `eyes`, `mouth` ya da `center`. Konuşan yüzde `{"shot": "close", "focus": "mouth"}` dudak senkronunu ortalar. Oranlar kutudan tahmin edilir (kafada göz %51, ağız %17 yükseklik); gerçek değer modele göre kayarsa `target: "yuz:Head"` gibi kemik ya da açık `[x,y,z]` ver.
 - `dutch` 5–15° ve kısa süre; yatık kadraj kalıcı olursa etkisini kaybeder.
 
 ### 4.4 Kamera hareket hızları
@@ -285,7 +285,7 @@ hedef  = (cx, ty, cz)
 
 **Judder sınırı:** 24 fps ve 180° obtüratörde kadraj genişliğini 7 saniyeden kısa sürede geçen pan titrer (RED'in "7 saniye" kuralı). Kamera dönüş hızı için bu, `ω_max ≈ fov_h / 7` °/sn demek: 35 mm'de (16:9, fov_h 62,7°) ≈ 9°/sn. Orbitte uzak arka plan da yaklaşık ω hızıyla süpürülür. film3d'de hareket bulanıklığı olmadığından bu sınır gerçek kameradan daha katıdır. Hızlı orbit şartsa üç çare var: `fps` 30–60, arka planı sis/düz renkle sakinleştir, ya da [§11.4](#114-ffmpeg-şablonları)'teki `tmix` hareket bulanıklığını uygula.
 
-Orbit yarıçapını plan ölçeğinden türet: `r = d` ([§4.3](#43-otomatik-kadraj-shot-v4)). `camera.orbit` alanları `radius`, `height`, `startDeg`, `endDeg`, `t0`, `t1`, `ease` ve `center`/`target`'tır (model ya da `model:Bone` referansı alır).
+Orbit yarıçapını plan ölçeğinden türet: `r = d` ([§4.3](#43-otomatik-kadraj-shot)). `camera.orbit` alanları `radius`, `height`, `startDeg`, `endDeg`, `t0`, `t1`, `ease` ve `center`/`target`'tır (model ya da `model:Bone` referansı alır).
 
 ## 5. PBR, ışık ve post zinciri
 
@@ -363,8 +363,8 @@ AI modelleri çoğu zaman düşük pürüzlülükle (parlak) ya da gereksiz meta
 
 ### 5.6 Post: bloom, vignette ve olmayanlar
 
-- **(v4) `style.bloom`:** sayı (güç) ya da `{"strength", "radius", "threshold"}`. Varsayılanlar 0,6 / 0,4 / 0,85. three.js `UnrealBloomPass` kullanılır. Eşik, tone mapping'den **önceki** doğrusal parlaklığa uygulanır: `emissiveIntensity` 2–4 olan yüzeyler (fener, büyü, neon) eşiği aşar, mat yüzeyler aşmaz. Öneriler: belli belirsiz parıltı 0,3–0,5 / 0,3 / 0,9; büyülü ışık 0,8–1,2 / 0,5 / 1,0. Şeffaf arka planda (SVG katmanlı sahne) alfa korunur; parıltı boş alanda yarı opak görünür.
-- **(v4) `style.vignette`:** 0–1. 0,2–0,35 fark edilmeyen yönlendirme, 0,5+ belirgin "eski film".
+- **`style.bloom`:** sayı (güç) ya da `{"strength", "radius", "threshold"}`. Varsayılanlar 0,6 / 0,4 / 0,85. three.js `UnrealBloomPass` kullanılır. Eşik, tone mapping'den **önceki** doğrusal parlaklığa uygulanır: `emissiveIntensity` 2–4 olan yüzeyler (fener, büyü, neon) eşiği aşar, mat yüzeyler aşmaz. Öneriler: belli belirsiz parıltı 0,3–0,5 / 0,3 / 0,9; büyülü ışık 0,8–1,2 / 0,5 / 1,0. Şeffaf arka planda (SVG katmanlı sahne) alfa korunur; parıltı boş alanda yarı opak görünür.
+- **`style.vignette`:** 0–1. 0,2–0,35 fark edilmeyen yönlendirme, 0,5+ belirgin "eski film".
 - `bloom`/`vignette`, `style.palette` ile **birlikte kullanılamaz**; film3d hata verir.
 - **Yok:** SSAO, DoF, hareket bulanıklığı, hacimsel ışık huzmesi, ekran-uzayı yansıma. Yaklaşımlar:
   - Hacim hissi: `fog` (doğrusal `near`/`far` ya da `density` ile üstel) + arka ışık.
@@ -482,7 +482,7 @@ Preston Blair / Disney geleneğinden gelen ve Rhubarb Lip Sync'in "Preston Blair
 | `etc` | dişler yakın, dudak hafif aralık | diğer bütün harfler (c ç d g ğ h j k n r s ş t z x) | E → A |
 | `rest` | kapalı, gevşek | sessizlik | — |
 
-**(v4)** Lipsync girdisi `visemes` haritası alır (açık/kapalı yerine):
+Lipsync girdisi `visemes` haritası alır (açık/kapalı yerine):
 
 ```json
 "lipsync": [{"alignment": "ses/l02.json", "t": 7.76,
@@ -502,7 +502,7 @@ Preston Blair / Disney geleneğinden gelen ve Rhubarb Lip Sync'in "Preston Blair
 
 ### 8.3 3D'de
 
-Model içinde `lipsync` (v4): `{"alignment": "ses/l01.json", "t": 1.5, "preset": "arkit"}` (ARKit adları: `jawOpen`, `mouthFunnel`, `mouthPucker`...), `"preset": "oculus"` (`viseme_aa`, `viseme_PP`...), kendi eşlemen `"morphs": {"A": {"Surprised": 1}, "O": {...}}` (preset'in üstüne yazar; eksik viseme'ler 2D setteki gibi geri düşer) ya da morph yoksa çene/kafa kemiği: `{"alignment": ..., "jaw": "Jaw", "jawAxis": "x", "jawDeg": 18}` (açıklık A 1, O 0.75, E 0.55, I 0.35, MBP 0). Zamanlama 2D ile aynıdır (ikişer kare, öncelik, 1 kare önden); şekiller arası ~60 ms karışır ve klibin pozunun üstüne eklenir. Modelde hiçbir morph adı yoksa hata, modeldeki morph adlarını listeler. Morph adları esnek eşlenir: büyük/küçük harf, `mouthSmileLeft` = `mouthSmile_L` = `mouthSmileL`, `blendShape1.jawOpen` gibi önekler. KTX2/Basis sıkıştırmalı dokular (ARKit yüz taramaları) yüklenir. Gerçek ARKit yüzüyle (three.js `facecap.glb`) denendi: `examples/film3d-demo/spec3d-arkit.json`. Kendi eşlemende M/B/P için `mouthClose` kullanma: ARKit'te o şekil yalnız `jawOpen` ile birlikte geçerlidir, çene kapalıyken dudakları şişirir; `mouthPress` + az `mouthRoll` kullan. Meshy rig'i yüz kemiği ya da viseme blendshape'i içermez ([meshy-3d.md §5.7](meshy-3d.md#57-elevenlabs-sesi-ve-lip-sync-sınırları)); Meshy karakterinde konuşmayı geniş/orta planda jest klipleriyle taşı ya da yüzü 2D `overlaySvg` katmanında viseme ile çiz. Morph target'lı model (Ready Player Me, VRoid, ARKit yüz) varsa `--list-clips` "morph targets: yes" yazar. Başlangıç eşlemesi (film3d preset'leri buna yakındır):
+Model içinde `lipsync`: `{"alignment": "ses/l01.json", "t": 1.5, "preset": "arkit"}` (ARKit adları: `jawOpen`, `mouthFunnel`, `mouthPucker`...), `"preset": "oculus"` (`viseme_aa`, `viseme_PP`...), kendi eşlemen `"morphs": {"A": {"Surprised": 1}, "O": {...}}` (preset'in üstüne yazar; eksik viseme'ler 2D setteki gibi geri düşer) ya da morph yoksa çene/kafa kemiği: `{"alignment": ..., "jaw": "Jaw", "jawAxis": "x", "jawDeg": 18}` (açıklık A 1, O 0.75, E 0.55, I 0.35, MBP 0). Zamanlama 2D ile aynıdır (ikişer kare, öncelik, 1 kare önden); şekiller arası ~60 ms karışır ve klibin pozunun üstüne eklenir. Modelde hiçbir morph adı yoksa hata, modeldeki morph adlarını listeler. Morph adları esnek eşlenir: büyük/küçük harf, `mouthSmileLeft` = `mouthSmile_L` = `mouthSmileL`, `blendShape1.jawOpen` gibi önekler. KTX2/Basis sıkıştırmalı dokular (ARKit yüz taramaları) yüklenir. Gerçek ARKit yüzüyle (three.js `facecap.glb`) denendi: `examples/film3d-demo/spec3d-arkit.json`. Kendi eşlemende M/B/P için `mouthClose` kullanma: ARKit'te o şekil yalnız `jawOpen` ile birlikte geçerlidir, çene kapalıyken dudakları şişirir; `mouthPress` + az `mouthRoll` kullan. Meshy rig'i yüz kemiği ya da viseme blendshape'i içermez ([meshy-3d.md §5.7](meshy-3d.md#57-elevenlabs-sesi-ve-lip-sync-sınırları)); Meshy karakterinde konuşmayı geniş/orta planda jest klipleriyle taşı ya da yüzü 2D `overlaySvg` katmanında viseme ile çiz. Morph target'lı model (Ready Player Me, VRoid, ARKit yüz) varsa `--list-clips` "morph targets: yes" yazar. Başlangıç eşlemesi (film3d preset'leri buna yakındır):
 
 | film.py viseme | ARKit blendshape (ağırlık) | Oculus/OVR viseme |
 |---|---|---|
@@ -577,9 +577,9 @@ Diyalog referanstır; her şey ona göre konur. film.py'de `volume` doğrusal ç
 | Ambiyans | −15…−20 dB | Sürekli; varlığı hissedilsin, fark edilmesin |
 | Foley / SFX | −6…0 dB, darbe anlık +3 dB'ye kadar | Kelimenin üstüne değil boşluğa koy |
 
-### 10.2 Ducking (v4)
+### 10.2 Ducking
 
-**(v4)** `music.duck` (dB) ve `music.duckRamp` (sn, varsayılan 0,25) film.py ve film3d'de çalışır:
+`music.duck` (dB) ve `music.duckRamp` (sn, varsayılan 0,25) film.py ve film3d'de çalışır:
 
 ```json
 "music": {"file": "ses/muzik.mp3", "volume": 0.4, "duck": 12, "duckRamp": 0.3},
@@ -675,7 +675,7 @@ ffmpeg -f concat -safe 0 -i list.txt -c copy video.mp4
 "letterbox": {"ratio": "2.39:1", "color": "#000"}
 ```
 
-**(v4)** Bantlar karenin içine çizilir (film.py ve film3d). Altyazı alt bandın üstüne taşınır. Başlıklar bantların **altında** kalır; başlıkları bant içine koyma. Oran kadrajdan geniş değilse uyarı verilir ve yok sayılır. film3d'de `shot` kadrajı bantlar arasındaki görünür yüksekliğe göre hesaplanır.
+Bantlar karenin içine çizilir (film.py ve film3d). Altyazı alt bandın üstüne taşınır. Başlıklar bantların **altında** kalır; başlıkları bant içine koyma. Oran kadrajdan geniş değilse uyarı verilir ve yok sayılır. film3d'de `shot` kadrajı bantlar arasındaki görünür yüksekliğe göre hesaplanır.
 
 16:9 dosya (sosyal medya, YouTube) için bantlı yol doğrudur. Gerçek 2,39 dosya (sinema, oynatıcının kendi bandı) gerekiyorsa sonradan kırp:
 

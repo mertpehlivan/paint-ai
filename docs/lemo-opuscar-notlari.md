@@ -360,9 +360,10 @@ SecondFirst Pty Ltd (LemoLab) adına:
 ## 12. paint-ai'ye eklenecekler
 
 Her madde doğrudan SKILL.md'ye veya `docs/film-yapimi.md` / `docs/cizim-turleri.md`'ye eklenebilecek bir talimat
-olarak yazıldı. Öncelik sırasına göre.
+olarak yazıldı. Öncelik sırasına göre. **Not:** liste ilk sürümde yazıldı; maddelerin çoğu artık SKILL.md, `film.py`
+ve `qa.py`'de var (ör. B.5 `--preview`/`--strip`, B.7 `stepFps`, G ses hattı). Kayıt olarak duruyor.
 
-### A. Film iş akışı (SKILL.md §8 ve film-yapimi.md)
+### A. Film iş akışı (SKILL.md §3B ve film-yapimi.md)
 
 1. **Tek tur soru kuralı.** Film isteğinde, kendi karar veremeyeceğin her şeyi (konu gerçekleri, şart olan isimler,
    kullanıcının kendi sesi/müziği/fotoğrafı, dil, storyboard isteyip istemediği, eksik araçlar) **tek mesajda** sor;
@@ -414,7 +415,7 @@ olarak yazıldı. Öncelik sırasına göre.
 7. **İkişerli animasyon seçeneği.** Kâğıt kesme, pastel, piksel gibi üsluplarda karakter hareketini 12 fps'e kademele,
    ama kamera (viewBox) her karede yumuşak aksın.
 
-### C. Çizim kalitesi (SKILL.md §5–7 ve cizim-turleri.md)
+### C. Çizim kalitesi (SKILL.md §3A ve cizim-turleri.md)
 
 1. **Değer planı önce.** Karmaşık sahnede önce 3 değerli düz bir "değer taslağı" render et; **480 px genişlikte** okunmuyorsa
    detaya geçme. Her eleştiri turunda küçük boyut testini tekrarla.
@@ -470,7 +471,7 @@ olarak yazıldı. Öncelik sırasına göre.
 3. Referans eserlerden yalnızca dilbilgisi öğren; karakter, tasarım, melodi, çekim, logo kopyalama. Kullanıcı hakkı
    olduğunu söylemedikçe gerçek markalar yerine kurgusal karşılıklar çiz.
 
-### G. Ses (ileride film.py'ye ses eklenirse)
+### G. Ses (film.py'de var: `audio`, `music`, `duck`, `loudness`)
 
 1. Görünen her eyleme malzemesine uygun ses; ambiyans + foley + müzik üç katmanı; zirveden önce en az bir gerçek sessizlik;
    en az bir J-cut/L-cut; jenerik piyano+yaylı yerine üslubun enstrümanları (minyatür için ney/kanun/ud, ukiyo-e için
@@ -482,8 +483,8 @@ olarak yazıldı. Öncelik sırasına göre.
 
 ## 13. Alınmayacak / bize uymayanlar
 
-- Çok kademeli ağır bağımlılık kurulumu (Kokoro, faster-whisper, örnek kütüphaneleri, three.js): paint-ai hafif kalmalı;
-  ses opsiyonel bir eklenti olarak düşünülebilir.
+- Çok kademeli ağır bağımlılık kurulumu (Kokoro, faster-whisper, örnek kütüphaneleri): paint-ai hafif kalmalı.
+  three.js kurulmaz, film3d onu CDN'den yükler; ses ElevenLabs ya da `--dry-run` ile gelir.
 - Codex CLI ile görüntü üretimi (✦ stiller): paint-ai'nin özü elle SVG yazmak.
 - Çince'ye özgü font alt kümeleme, edge-tts; harita sınırlarıyla ilgili siyasi kurallar (DIRECTOR §13) — paint-ai'nin
   kapsamı dışında. Genel ders olarak: harita çiziliyorsa tartışmalı sınırları kadraj dışında tut veya çizme, veri kaynağını
