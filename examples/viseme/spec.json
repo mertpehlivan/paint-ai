@@ -1,0 +1,10 @@
+{
+  "comment": "Viseme dudak senkronu + müzik ducking + sinemaskop letterbox. Ses ve hizalama film-demo örneğinden.",
+  "svg": "yuz.svg", "size": [1280, 720], "duration": 4, "letterbox": 2.39,
+  "audio": [{"file": "../film-demo/line1.mp3", "t": 0.5}],
+  "music": {"file": "../film-demo/music.m4a", "volume": 0.5, "duck": 12},
+  "lipsync": [{"alignment": "../film-demo/line1.json", "t": 0.5,
+               "visemes": {"A": "m-A", "E": "m-E", "O": "m-O", "MBP": "m-MBP", "FV": "m-FV", "rest": "m-rest"}}],
+  "subtitles": [{"from": "../film-demo/line1.json", "t": 0.5}],
+  "loudness": -14
+}

@@ -1,0 +1,106 @@
+{
+ "comment": "Otomatik kadraj: fit ile 1.8 m'ye normalize edilen robot; establishing -> wide -> full (alttan) -> medium (üç çeyrek) -> close (85 mm) -> extreme-close (dutch). Letterbox 2.39, bloom, vinyet.",
+ "fps": 24,
+ "duration": 12,
+ "size": [
+  1280,
+  720
+ ],
+ "environment": "sunset",
+ "letterbox": 2.39,
+ "style": {
+  "bloom": {
+   "strength": 0.5,
+   "threshold": 0.8
+  },
+  "vignette": 0.6
+ },
+ "ground": {
+  "type": "solid",
+  "color": "#6b4a5a",
+  "radius": 60
+ },
+ "models": [
+  {
+   "id": "robot",
+   "file": "https://threejs.org/examples/models/gltf/RobotExpressive/RobotExpressive.glb",
+   "fit": 1.8,
+   "rotation": [
+    0,
+    20,
+    0
+   ],
+   "clips": [
+    {
+     "name": "Idle",
+     "t0": 0,
+     "t1": 12
+    }
+   ]
+  }
+ ],
+ "camera": {
+  "lens": 35,
+  "keys": [
+   {
+    "t": 0,
+    "shot": "establishing"
+   },
+   {
+    "t": 1.4,
+    "shot": "establishing"
+   },
+   {
+    "t": 2,
+    "shot": "wide",
+    "ease": "linear"
+   },
+   {
+    "t": 3.9,
+    "shot": "wide"
+   },
+   {
+    "t": 4,
+    "shot": "full",
+    "angle": "low"
+   },
+   {
+    "t": 5.9,
+    "shot": "full",
+    "angle": "low"
+   },
+   {
+    "t": 6,
+    "shot": "medium",
+    "azimuth": 30
+   },
+   {
+    "t": 7.9,
+    "shot": "medium",
+    "azimuth": 30
+   },
+   {
+    "t": 8,
+    "shot": "close",
+    "lens": 85
+   },
+   {
+    "t": 9.9,
+    "shot": "close",
+    "lens": 85
+   },
+   {
+    "t": 10,
+    "shot": "extreme-close",
+    "lens": 85,
+    "dutch": 8
+   },
+   {
+    "t": 12,
+    "shot": "extreme-close",
+    "lens": 85,
+    "dutch": 8
+   }
+  ]
+ }
+}

@@ -44,7 +44,7 @@ from pathlib import Path
 # ----------------------------------------------------------------------------------------
 TOP_KEYS = {"interactive", "bpm", "beatOffset", "stepFps", "svg", "fps", "duration", "size", "background", "fit", "defaultEase", "camera",
             "tracks", "loops", "switches", "parallax", "subtitles", "subtitleStyle", "titles",
-            "audio", "music", "lipsync", "scenes", "fade", "crf", "grain", "loudness",
+            "audio", "music", "lipsync", "scenes", "fade", "crf", "grain", "loudness", "letterbox",
             "comment", "_comment", "title", "notes"}
 SCENE_KEYS = {"stepFps", "svg", "duration", "background", "fit", "camera", "tracks", "loops", "switches",
               "parallax", "subtitles", "titles", "audio", "lipsync", "transition", "name",
@@ -200,6 +200,99 @@ def mouth_open_intervals(al: dict, offset: float, fps: float) -> list[list[float
                 iv.append([t + offset, min(b, t + 0.07) + offset])
                 t += 0.125
     return merge_intervals(iv, gap=1.0 / fps)
+
+
+# Visemes (Preston Blair style mouth set) for Turkish + Latin letters.
+VISEME_LETTERS = {"A": "aâáàäå", "E": "eéêëæ", "I": "ıiîíìy", "O": "oóôòõ", "U": "öuüûúùø",
+                  "MBP": "mbp", "FV": "fv", "L": "l", "WQ": "wq"}
+VISEME_OF = {ch: k for k, letters in VISEME_LETTERS.items() for ch in letters}
+VISEME_FALLBACK = {"I": "E", "U": "O", "O": "A", "E": "A", "WQ": "U", "L": "etc", "FV": "etc",
+                   "etc": "E", "MBP": "rest", "A": None, "rest": None}
+VISEME_KEYS = set(VISEME_FALLBACK)
+
+
+def viseme_of(ch: str):
+    c = ch.lower()
+    if c in VISEME_OF:
+        return VISEME_OF[c]
+    return "etc" if c.isalpha() else None          # other consonants: teeth together, lips slightly open
+
+
+VISEME_PRIORITY = {"MBP": 6, "A": 5, "O": 5, "E": 5, "I": 5, "U": 5, "FV": 4, "WQ": 3, "L": 2, "etc": 1}
+
+
+def viseme_segments(al: dict, offset: float, fps: float, lead: float | None = None) -> list[list]:
+    """Alignment -> [[t0, t1, viseme], ...] on the global timeline, animated "on twos": every 2-frame window
+    shows the most visible shape spoken in it (lip closure M/B/P first, then open vowels, F/V, ...), so each
+    shape holds >= 2 frames and short vowels are not swallowed. The mouth leads the sound by one frame;
+    silences > 0.12 s close it ('rest')."""
+    lead = 1.0 / fps if lead is None else lead
+    step, close_gap = 2.0 / fps, 0.12
+    raw = []
+    if al["chars"]:
+        for c, a, b in al["chars"]:
+            v = viseme_of(c)
+            if v and b > a:
+                raw.append((a + offset - lead, b + offset - lead, v))
+    else:                                           # words only: alternate A / rest at ~8 Hz
+        for _, a, b in al["words"]:
+            t = a
+            while t < b:
+                raw.append((t + offset - lead, min(b, t + 0.07) + offset - lead, "A")); t += 0.125
+    if not raw:
+        return []
+    raw.sort()
+    k, end, j = math.floor(raw[0][0] / step), raw[-1][1], 0
+    wins = []
+    while k * step < end:
+        w0, w1 = k * step, (k + 1) * step
+        while j < len(raw) and raw[j][1] <= w0:
+            j += 1
+        best = None
+        for c0, c1, v in raw[j:]:
+            if c0 >= w1:
+                break
+            if c1 > w0 and (best is None or VISEME_PRIORITY[v] > VISEME_PRIORITY[best]):
+                best = v
+        wins.append([w0, w1, best]); k += 1
+    out = []
+    for w0, w1, v in wins:
+        if v is None:                               # silence: bridge if short, close the mouth if long
+            v = "_gap"
+        if out and out[-1][2] == v:
+            out[-1][1] = w1
+        else:
+            out.append([w0, w1, v])
+    res = []
+    for i, (a, b, v) in enumerate(out):
+        if v == "_gap":
+            if b - a > close_gap or i == len(out) - 1:
+                v = "rest"
+            elif res:
+                res[-1][1] = b; continue
+            else:
+                v = "rest"
+        if res and res[-1][2] == v:
+            res[-1][1] = b
+        else:
+            res.append([a, b, v])
+    return res
+
+
+def resolve_visemes(vmap: dict, where: str) -> dict:
+    """{'A': id, 'O': id, ...} -> every viseme key mapped to an id (or None) through the fallback chain."""
+    bad = set(vmap) - VISEME_KEYS
+    if bad:
+        die(f"{where}: unknown viseme key(s) {sorted(bad)}; use {sorted(VISEME_KEYS)}")
+    out = {}
+    for k in VISEME_KEYS:
+        cur, seen = k, set()
+        while cur is not None and cur not in vmap and cur not in seen:
+            seen.add(cur); cur = VISEME_FALLBACK[cur]
+        out[k] = vmap.get(cur) if cur is not None else None
+    if not any(out.values()):
+        die(f"{where}: visemes map has no layer ids")
+    return out
 
 
 def subtitles_from_alignment(al: dict, offset: float, speaker, max_chars: int = 42,
@@ -435,7 +528,7 @@ def normalize(spec: dict, base_dir: Path, allow_no_svg: bool = False) -> dict:
             "base": base, "cam": cam, "cam0": cam0, "tracks": tracks, "parallax": parallax,
             "stepFps": float(sc.get("stepFps", spec.get("stepFps", 0)) or 0),
             "loops": [dict(l) for l in as_list(sc.get("loops"))], "switches": switches,
-            "lipsync": [], "_raw": sc,
+            "lipsync": [], "visemes": [], "_raw": sc,
         })
         prev_end = start + dur
     total = num(spec["duration"], "duration") if "duration" in spec and not single else prev_end
@@ -478,6 +571,26 @@ def normalize(spec: dict, base_dir: Path, allow_no_svg: bool = False) -> dict:
     # lip-sync: alignment -> open-mouth intervals, attached (in scene-local time) to every
     # scene that contains the layer and overlaps in time.
     for l in lips:
+        if "visemes" in l:
+            if "alignment" not in l:
+                die(f"lipsync entry with 'visemes' needs 'alignment': {l}")
+            vm = resolve_visemes(l["visemes"], "lipsync.visemes")
+            al = load_alignment((base_dir / l["alignment"]).resolve())
+            segs = []
+            for a, b, v in viseme_segments(al, l["t"], fps, l.get("lead")):
+                if segs and segs[-1][2] == vm[v]:
+                    segs[-1][1] = b                 # e.g. 'etc' and 'I' both fall back to the E layer
+                else:
+                    segs.append([a, b, vm[v]])
+            ids = sorted({i for i in vm.values() if i})
+            for sc in scenes:
+                if l["_scene"] is not None and l["_scene"] != sc["index"]:
+                    continue
+                if l["_scene"] is None and not any(i in sc["ids"] for i in ids):
+                    continue
+                local = [[a - sc["start"], b - sc["start"], i] for a, b, i in segs if b > sc["start"] and a < sc["end"]]
+                sc["visemes"].append({"ids": ids, "rest": vm["rest"], "segs": local})
+            continue
         if "layer" not in l or "alignment" not in l:
             die(f"lipsync entry needs 'layer' and 'alignment': {l}")
         al = load_alignment((base_dir / l["alignment"]).resolve())
@@ -521,8 +634,19 @@ def normalize(spec: dict, base_dir: Path, allow_no_svg: bool = False) -> dict:
         if t["t1"] - t["t0"] < 4.0 - 1e-6 and t.get("pos", "center") == "center":
             warn(f"title card '{t.get('text', '')[:40]}' lasts {t['t1'] - t['t0']:.2f}s; title cards read best at >= 4s")
 
+    lb = spec.get("letterbox")
+    if lb is not None:
+        if not isinstance(lb, dict):
+            lb = {"ratio": lb}
+        r = lb.get("ratio", 2.39)
+        if isinstance(r, str) and ":" in r:
+            a_, b_ = r.split(":", 1); r = float(a_) / float(b_)
+        r = num(r, "letterbox.ratio")
+        lb = {"ratio": r, "color": lb.get("color", "#000")} if r > W / H + 1e-3 else None
+        if lb is None:
+            warn(f"letterbox ratio {r:g} is not wider than the frame ({W}x{H}); ignored")
     fade = spec.get("fade") or {}
-    return {"fps": fps, "size": [W, H], "duration": total, "background": background,
+    return {"fps": fps, "letterbox": lb, "size": [W, H], "duration": total, "background": background,
             "defaultEase": default_ease, "scenes": scenes, "subtitles": subtitles,
             "subtitleStyle": spec.get("subtitleStyle", {}), "titles": titles,
             "fade": {"in": float(fade.get("in", 0)), "out": float(fade.get("out", 0)),
@@ -847,6 +971,10 @@ const scenes = S.scenes.map(sc => {
     const c = ls.closed ? find(ls.closed) : null; if (ls.closed && !c) missing.add(ls.closed);
     return { o, c, iv: ls.intervals };
   }).filter(l => l.o);
+  const visemes = (sc.visemes || []).map(v => {
+    const els = {}; for (const id of v.ids) { const e = find(id); if (!e) missing.add(id); else els[id] = e; }
+    return { els, rest: v.rest, segs: v.segs };
+  });
   // merge lip-sync entries that drive the same layer
   const lipMap = new Map();
   for (const l of lips) { const k = l.o; if (lipMap.has(k)) lipMap.get(k).iv.push(...l.iv); else lipMap.set(k, l); }
@@ -854,7 +982,7 @@ const scenes = S.scenes.map(sc => {
   if (missing.size) ERR.push(`scene ${sc.index} (${sc.name}): id(s) not found in SVG: ${[...missing].join(', ')}. ` +
                              `Available ids: ${sc.ids.join(', ')}`);
   const cam = sc.cam.map(k => ({ t: k.t, v: k.v, f: easeFn(k.e) }));
-  return { sc, div, svg, layers: Object.values(layers), switches, lips: [...lipMap.values()], cam, camLoops, particles, letters,
+  return { sc, div, svg, layers: Object.values(layers), switches, lips: [...lipMap.values()], visemes, cam, camLoops, particles, letters,
            trEase: easeFn(sc.transition.ease), anims: [] };
 });
 // Pre-existing SMIL / CSS animations inside the SVGs are frozen and driven by our clock.
@@ -869,6 +997,15 @@ for (const a of document.getAnimations()) {
 const sstyle = Object.assign({ size: 0.045, color: '#fff', bg: 'rgba(0,0,0,.55)', bottom: 0.07, font: '', speakerColor: '#ffd166' }, S.subtitleStyle || {});
 const subBox = document.getElementById('subs');
 subBox.style.bottom = (sstyle.bottom * H) + 'px';
+if (S.letterbox) {                 // cinemascope bars inside the frame; subtitles sit just above the lower bar
+  const bh = Math.max(0, (H - W / S.letterbox.ratio) / 2), stage = document.getElementById('stage');
+  for (const side of ['top', 'bottom']) {
+    const d = document.createElement('div');
+    d.style.cssText = `position:absolute;left:0;right:0;${side}:0;height:${bh}px;background:${S.letterbox.color};z-index:48;pointer-events:none`;
+    stage.appendChild(d);
+  }
+  subBox.style.bottom = Math.max(sstyle.bottom * H, bh + 0.02 * H) + 'px';
+}
 const subs = S.subtitles.map(s => {
   const d = document.createElement('div'); d.className = 'sub';
   d.style.fontSize = (sstyle.size * H) + 'px'; d.style.color = sstyle.color; d.style.background = sstyle.bg;
@@ -961,6 +1098,11 @@ function applyScene(s, lt) {
   for (const P of s.particles) applyParticles(P, lt);
   for (const Lt of s.letters) applyLetters(Lt, lt);
   for (const sw of s.switches) { const show = sw.getShow(lt); for (const k of sw.kids) k.style.display = (k.id === sw.prefix + show) ? '' : 'none'; }
+  for (const v of s.visemes) {
+    let id = v.rest;
+    for (const [a, b, i] of v.segs) if (lt >= a && lt < b) { id = i; break; }
+    for (const [k, e] of Object.entries(v.els)) e.style.display = (k === id) ? '' : 'none';
+  }
   for (const l of s.lips) {
     const on = l.iv.some(([a, b]) => lt >= a && lt < b);
     l.o.style.display = on ? '' : 'none'; if (l.c) l.c.style.display = on ? 'none' : '';
@@ -1118,6 +1260,7 @@ seek.max = D;
 const fit = () => { const k = Math.min(innerWidth / W, (innerHeight - 44) / H); stage.style.transform = `scale(${k})`; };
 addEventListener('resize', fit); fit();
 const tracks = A.map(a => { const e = new Audio(a.src); e.preload = 'auto'; e.volume = Math.min(1, a.volume ?? 1); e.loop = !!a.loop; return { a, e, on: false }; });
+window.__audio = () => tracks.map(T => ({ src: T.a.src.split('/').pop(), on: T.on, vol: +T.e.volume.toFixed(3), at: +T.e.currentTime.toFixed(2) }));
 let playing = false, t0 = 0, tp = 0;
 const now = () => playing ? (performance.now() - t0) / 1000 : tp;
 const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -1126,6 +1269,11 @@ function syncAudio(t, force) {
     const a = T.a, end = a.duration ? a.t + a.duration : Infinity, want = playing && t >= a.t && t < end;
     if (want && (!T.on || force)) { try { T.e.currentTime = (a.from || 0) + (t - a.t); } catch (e) {} T.e.play().catch(() => {}); T.on = true; }
     else if (!want && T.on) { T.e.pause(); T.on = false; }
+    const dk = a.duck;
+    if (dk && dk.iv.length) {          // same ramp as the MP4 mix: 1 outside, gain inside, linear ramps
+      let dip = 0; for (const [p, q] of dk.iv) dip = Math.max(dip, Math.min(1, Math.max(0, Math.min((t - p + dk.ramp) / dk.ramp, (q + dk.ramp - t) / dk.ramp))));
+      T.e.volume = Math.min(1, a.volume ?? 1) * (1 - (1 - dk.gain) * dip);
+    }
   }
 }
 function setPlaying(v) {
@@ -1160,6 +1308,7 @@ if (P.scroll) {                                        // scroll-driven: page sc
   const I = S.interactive, seg = n => I[n] && [+I[n][0], +I[n][1]];
   const idle = seg('idle'), hover = seg('hover'), click = seg('click');
   let state = 'idle', t = idle ? idle[0] : 0, last = performance.now(), over = false;
+  window.__player = () => ({ state, t: +t.toFixed(3) });     // for tests and page scripts
   stage.addEventListener('mouseenter', () => { over = true; if (hover && state !== 'click') { if (state !== 'hover-out') t = hover[0]; state = 'hover-in'; } });
   stage.addEventListener('mouseleave', () => { over = false; if (hover && (state === 'hover-in' || state === 'hover-hold')) state = 'hover-out'; });
   stage.addEventListener('click', () => { if (click) { state = 'click'; t = click[0]; } });
@@ -1189,7 +1338,7 @@ def export_html(norm: dict, out: Path, with_audio: bool = True, scroll: bool = F
                 src = p.as_uri()
             audio.append({"src": src, "t": float(a.get("t", 0)), "volume": float(a.get("volume", 0.35 if is_music else 1)),
                           "from": float(a.get("from", 0)), "duration": a.get("duration"),
-                          "loop": bool(a.get("loop", is_music))})
+                          "loop": bool(a.get("loop", is_music)), "duck": duck_info(norm) if is_music else None})
     if scroll or norm.get("interactive"):
         audio = []          # scroll/state-machine players are silent (audio can't follow scrubbing/reversal)
     inject = (PLAYER_CSS.replace("%%", "%") + f"<script>window.__PLAYER__ = {{\"scroll\": {str(scroll).lower()}}};</script>" +
@@ -1280,6 +1429,16 @@ def audio_graph(norm: dict, first_input: int):
     D = norm["duration"]
     tracks = [(c, False) for c in norm["clips"]] + ([(norm["music"], True)] if norm["music"] else [])
     args, filters, labels = [], [], []
+    duck_expr = None
+    dk = duck_info(norm)
+    if dk:
+        g, r, iv = dk["gain"], dk["ramp"], dk["iv"]
+        if iv:   # piecewise ramp: 1 outside, g inside, linear ramps of r seconds before/after each interval
+            parts = [f"clip(min((t-{a - r:.3f})/{r:g},({b + r:.3f}-t)/{r:g}),0,1)" for a, b in iv]
+            dip = parts[0]
+            for q in parts[1:]:
+                dip = f"max({dip},{q})"
+            duck_expr = f"1-{1 - g:.4f}*{dip}"
     for i, (c, is_music) in enumerate(tracks, start=first_input):
         if c.get("loop", is_music):
             args += ["-stream_loop", "-1"]
@@ -1295,6 +1454,8 @@ def audio_graph(norm: dict, first_input: int):
         start = float(c.get("t", 0))
         if start > 0:
             f.append(f"adelay=delays={int(round(start * 1000))}:all=1")
+        if is_music and duck_expr:          # after adelay: t is film time
+            f.append(f"volume=volume='{duck_expr}':eval=frame")
         fo = c.get("fadeOut", 1.5 if is_music else 0)
         if fo:  # fade out towards the end of the film
             f.append(f"afade=t=out:st={max(0.0, D - float(fo)):g}:d={float(fo):g}")
@@ -1310,6 +1471,35 @@ def audio_graph(norm: dict, first_input: int):
         tail += ",alimiter=limit=0.95"
     filters.append(f"{mix},{tail}[aout]")
     return args, ";".join(filters)
+
+
+def duck_info(norm: dict):
+    """music.duck (dB) -> {"gain", "ramp", "iv": merged clip intervals}; None when not ducking."""
+    m = norm.get("music")
+    if not (m and float(m.get("duck", 0) or 0) > 0 and norm["clips"]):
+        return None
+    r = max(0.02, float(m.get("duckRamp", 0.25)))
+    iv = merge_intervals([[float(c.get("t", 0)), float(c.get("t", 0)) + clip_length(c)] for c in norm["clips"]
+                          if not c.get("noDuck")], gap=2 * r)
+    return {"gain": 10 ** (-float(m["duck"]) / 20), "ramp": r, "iv": iv}   # 12 dB -> gain 0.25
+
+
+_LEN_CACHE: dict = {}
+
+
+def clip_length(c: dict) -> float:
+    """Audible length of an audio clip (duration field, else ffprobe of the file minus 'from')."""
+    if c.get("duration"):
+        return float(c["duration"])
+    p = c["path"]
+    if p not in _LEN_CACHE:
+        r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", p],
+                           capture_output=True, text=True)
+        try:
+            _LEN_CACHE[p] = float(r.stdout.strip())
+        except ValueError:
+            warn(f"could not read the length of {p}; ducking assumes 3 s"); _LEN_CACHE[p] = 3.0
+    return max(0.0, _LEN_CACHE[p] - float(c.get("from", 0)))
 
 
 def x264_args(crf: int) -> list[str]:

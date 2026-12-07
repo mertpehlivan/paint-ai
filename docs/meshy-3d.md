@@ -685,7 +685,8 @@ python SKILL_DIR/scripts/film3d.py --list-clips meshy/kahraman/anim.glb  # GLB i
 | `ground` | `{"type": "shadow"}` | Bkz. §8.8. `false` zemin yok demektir. |
 | `fog` | yok | Bkz. §8.8. |
 | `backgroundSvg`, `overlaySvg` | — | 3D'nin arkasına ve önüne konan paint-ai SVG katmanları (bkz. §8.9). |
-| `subtitles`, `subtitleStyle`, `titles`, `audio`, `music`, `lipsync`, `fade`, `crf`, `grain`, `loudness`, `defaultEase` | — | `film.py` ile **birebir aynı** (`docs/film-yapimi.md` §4.1, §4.8–4.11). `lipsync` yalnız SVG katmanlarındaki ağız katmanlarını sürer; 3D model için lip-sync yoktur (§5.7). `grain`, `style.grain` olarak da yazılabilir. |
+| `subtitles`, `subtitleStyle`, `titles`, `audio`, `music`, `lipsync`, `fade`, `crf`, `grain`, `loudness`, `defaultEase` | — | `film.py` ile **birebir aynı** (`docs/film-yapimi.md` §4.1, §4.8–4.11). üst düzey `lipsync` SVG katmanlarındaki ağızları sürer; 3D yüz için model içindeki `lipsync` kullanılır (§8.4). `grain`, `style.grain` olarak da yazılabilir. |
+| `letterbox` | yok | Sinemaskop çubukları: `2.39`, `"2.39:1"` ya da `{"ratio": 2.39, "color": "#000"}`. Çubuklar karenin içine çizilir, altyazı alt çubuğun hemen üstüne çıkar, `shot` kadrajları çubukların arasındaki alana göre hesaplanır. |
 | `comment`, `notes`, `title` | — | Serbest not alanları. |
 
 Bilinmeyen alanlar, film.py'de olduğu gibi **uyarı** verir.
@@ -697,6 +698,8 @@ Bilinmeyen alanlar, film.py'de olduğu gibi **uyarı** verir.
 | `id` | `model0`… | Benzersiz ad. Kamera hedeflerinde kullanılır. |
 | `file` | — | GLB/GLTF yolu (spec dosyasına göre) ya da `http(s)` URL. Aynı dosya birden çok modelde kullanılırsa bir kez yüklenir ve `SkeletonUtils.clone` ile kopyalanır. |
 | `position`, `rotation`, `scale` | `[0,0,0]`, `[0,0,0]`, `1` | Dünya konumu, derece cinsinden Euler XYZ dönüşü, sayı ya da `[x,y,z]` ölçek. glTF karakterleri +Z'ye bakar; kamera +Z tarafındaysa karakter kameraya bakar. |
+| `lipsync` | yok | 3D yüz dudak senkronu (morph target ya da çene kemiği): `{"alignment": "ses/l01.json", "t": 1.5, "preset": "arkit"}` (ARKit adları: `jawOpen`, `mouthFunnel`, `mouthPucker`...), `"preset": "oculus"` (`viseme_aa`, `viseme_PP`...), kendi eşlemen `"morphs": {"A": {"Surprised": 1}, "O": {...}}` (preset'in üstüne yazar; eksik viseme'ler 2D setteki gibi geri düşer) ya da morph yoksa çene/kafa kemiği: `{"alignment": ..., "jaw": "Jaw", "jawAxis": "x", "jawDeg": 18}` (açıklık A 1, O 0.75, E 0.55, I 0.35, MBP 0). Zamanlama 2D ile aynıdır (ikişer kare, öncelik, 1 kare önden); şekiller arası ~60 ms karışır ve klibin pozunun üstüne eklenir. Modelde hiçbir morph adı yoksa hata, modeldeki morph adlarını listeler. |
+| `fit` | yok | Meshy ve diğer yapay zekâ modellerini normalize eder: `1.75` (metre cinsinden hedef boy) ya da `{"height": 1.75, "ground": true, "center": true}`. Model bağlama pozundaki kutusuna göre ölçeklenir, ayakları y=0'a oturur, pivotu x/z'de ortalanır. Rastgele ölçek ve kayık pivotla gelen modellerde ilk iş budur. Gerçek boylar: insan 1.7–1.8, çocuk 1.1–1.3, kedi 0.25–0.3, at 1.6 (omuz), araba 1.5. `scale` bunun üstüne çarpılır. Sonuç günlükte `fit robot: 3.10x4.46x2.69 -> x0.403` olarak yazılır. |
 | `clips` | `[]` | Animasyon segmentleri (aşağıda). Klip adı yerine dizge de yazılabilir: `"clips": ["Idle"]` (tüm film boyunca döngü). |
 | `tracks` | — | Key listesi: `{"t", "position"/"pos", "rotation"/"rot", "scale", "ease", "hold"}`. Kurallar film.py ile aynıdır: her özellik ayrı kanaldır ve bir key'in `ease` değeri o key'e varan segmenti şekillendirir. Easing adları film.py'deki gibidir (`docs/film-yapimi.md` §2). |
 | `inPlace` | `false` | `true` (ya da `"xz"`, `"xyz"`) verilirse kök kemiğin yatay yer değiştirmesi (root motion) dondurulur. Karakter yerinde yürür, yolu `tracks.position` belirler. Klip bazında da verilebilir. |
@@ -728,12 +731,20 @@ Liste olarak yazılırsa key listesidir. Nesne olarak yazılırsa:
 
 | Alan | Varsayılan | Açıklama |
 |---|---|---|
-| `keys` | — | `{"t", "position"/"pos", "target"/"lookAt", "fov", "roll", "orthoHeight", "ease", "hold"}`. Her özellik ayrı kanaldır; `ease` key'e varan segmenti şekillendirir. |
+| `keys` | — | `{"t", "position"/"pos", "target"/"lookAt", "fov", "lens", "roll", "orthoHeight", "ease", "hold"}`. Her özellik ayrı kanaldır; `ease` key'e varan segmenti şekillendirir. Bir kanalın ilk key'inden önceki zamanlarda o key'in değeri geçerlidir: `fov`/`roll`'u yalnız sondaki bir key'de verirsen baştan beri uygulanır. Key'de `shot` da kullanılabilir (aşağıda). |
 | `fov` | 35 | Dikey görüş açısı (perspektif). |
+| `lens` | — | `fov` yerine odak uzaklığı (mm, 36×24 tam kare): fov = 2·atan(24 / 2f). 24 mm geniş ve dramatik, 35 mm anlatı, 50 mm doğal, 85 mm portre ve yakın plan, 135 mm sıkıştırılmış arka plan. Key içinde de yazılabilir (`"lens": 85`). |
 | `projection` | `"perspective"` | `"orthographic"`: minyatür, Karagöz ve izometrik görünüm. Kadrajın dünya birimindeki yüksekliği `orthoHeight` ile verilir; key'lerle canlandırılabilir. |
 | `near`, `far` | 0,05, 500 | Kırpma düzlemleri. |
 | `orbit` | — | Nesne ya da liste: `{"center", "radius", "radiusEnd", "height", "heightEnd", "startDeg", "endDeg", "t0", "t1", "ease": "linear", "target", "fov"}`. Kamera konumu `center + [R·sin θ, h, R·cos θ]` formülüyle bulunur. θ=0 kamerayı +Z'ye, yani karakterin önüne koyar. `center` verilmezse ilk modelin gövde ortası kullanılır, `radius` verilmezse model kadraja sığacak şekilde hesaplanır. Orbit, aralığı içinde key'leri ezer. Hiç key yoksa aralığın dışında en yakın orbitin uç pozunda kalır. `radiusEnd` ile yaklaşma (dolly), `heightEnd` ile vinç hareketi eklenir. |
 | `shake` | — | Nesne ya da liste: `{"t0", "t1", "amp": 0.03, "freq": 1.5, "roll": 0.4, "ramp": 0.3, "seed"}`. Sabit formüllü sinüs toplamıdır, `Math.random` kullanılmaz; deterministiktir. `amp` dünya birimiyle verilir, `roll` dereceyle. |
+
+**Otomatik kadraj (`shot`):** konum yazmak yerine plan ölçeği ver: `{"t": 4, "shot": "medium", "subject": "robot", "angle": "low", "azimuth": 30, "lens": 50, "dutch": 0}`. Kamera öznenin kutusundan hesaplanır ve özne yürürse onu izler.
+- `shot`: `establishing` (görünen yükseklik = 6 × özne boyu), `wide` (2.2×), `full` (1.25×, baştan ayağa), `medium-full`/`cowboy` (0.85×, dizden yukarı), `medium` (0.62×, belden yukarı), `medium-close` (0.42×, göğüsten yukarı), `close` (0.26×, baş ve omuz), `extreme-close` (0.12×, gözler). `establishing`, `wide`, `full` özneyi ortalar; diğerleri başın üstünde %8 boşluk bırakır.
+- Mesafe: d = (görünen yükseklik / 2) / tan(fov / 2). Dikey karede özne genişliği de sığdırılır; `letterbox` varsa hesap çubukların arasındaki alana göre yapılır.
+- `angle`: `eye` 0°, `low` −15° (kahraman, güç), `worm` −40°, `high` +25° (küçültme, yalnızlık), `bird` +70°, `overhead` 89° ya da sayı (derece). Kamera zeminin altına inmez.
+- `azimuth`: modelin önüne göre derece (0 = tam önden, 30–45 = üç çeyrek, 90 = profil); modelin `rotation` y değeri hesaba katılır. `dutch`: roll (derece). `subject` verilmezse ilk model.
+- Shot key'i kameranın tamamını belirtir: kendi `fov`'unu ve `roll`'unu (dutch yoksa 0) açıkça yazar. Plan değiştirmek için iki shot key'i arasına kısa bir aralık koy (kesme için 0.05 sn, kamera hareketi için 1–3 sn).
 
 **Hedef ve merkez referansları:** `[x,y,z]`; `"robot"` (modelin o anki gövde ortası); `"robot:Head"` (kemiğin o anki dünya konumu; yakın planda baş takibi); ya da `{"model": "robot", "bone": "Head", "offset": [0, 0.1, 0]}`. Kemik adları `--list-clips` çıktısında ya da hata mesajında listelenir. GLTFLoader adlardaki `: . / [ ]` karakterlerini siler; örneğin `mixamorig:Head` `mixamorigHead` olur. Aynı adı taşıyan iki düğümden ikincisine `_1` eklenir.
 
@@ -761,6 +772,8 @@ Liste olarak yazılırsa key listesidir. Nesne olarak yazılırsa:
 | `saturation`, `contrast`, `brightness` | — | 3D canvas'a CSS filtresi olarak uygulanır (1 = değişmez). |
 | `grain` | 0 | ffmpeg film greni (film.py ile aynı). |
 | `shadows` | zemin varsa `true` | Gölgeleri tamamen kapatmak için `false`. |
+| `bloom` | yok | Parlak alanlardan ışık taşması (UnrealBloomPass): sayı (güç) ya da `{"strength": 0.6, "radius": 0.4, "threshold": 0.85}`. Neon, ateş, büyü, gün batımı için 0.2–0.6. Eşiği düşürmek bütün sahneyi sütlü yapar; 0.8 altına inme. Arka plan ve SVG katmanları korunur. |
+| `vignette` | 0 | Köşe karartma (0–1). 0.3–0.6 bakışı merkeze toplar. `bloom` ve `vignette`, `palette` ile birlikte kullanılamaz. |
 
 ### 8.8 `ground` ve `fog`
 
@@ -835,11 +848,11 @@ Senaryo: §4'teki iş akışıyla bir yeniçeri üretildi, riglendi ve animasyon
 
 ### 8.11 Sınırlar
 
-- **Lip-sync yok** (3D modelde): Meshy rig'i yüz kemiği ya da viseme içermez (§5.7). Ses ve altyazı film.py'deki gibi çalışır; ağız hareketi için plan seçimi ya da jest klipleri kullanılır. `lipsync` alanı yalnız SVG katmanlarındaki 2D ağızlar içindir.
+- **3D dudak senkronu yalnız morph target ya da çene kemiği olan modelde:** Meshy rig'i yüz kemiği ya da viseme içermez (§5.7); orada plan seçimi, jest klipleri ya da 2D `overlaySvg` ağız kullanılır. Üst düzey `lipsync` SVG katmanlarındaki 2D ağızları, model içindeki `lipsync` ise 3D yüzü sürer (§8.4).
 - **Ağ gerekir:** three.js CDN'den yüklenir (çevrimdışı için `--three <klasör>`). URL modeller her render'da (her worker için ayrı) yeniden indirilir.
 - **Piksel tutarlılığı aynı makine ve aynı mod içindir.** Aynı spec, aynı tarayıcı ve aynı `--gl` modu ile kareler birebir aynıdır. GPU, SwiftShader ve farklı Chromium sürümleri arasında küçük piksel farkları olabilir.
-- Gölge, tek bir yönlü ışığın PCF-soft gölgesidir; AO, yansıma, bloom ve hareket bulanıklığı yoktur. Ağır sinematik görünüm için §5.8 (Blender) kullanılır.
-- Morph target'lı klipler (ör. RobotExpressive yüz ifadeleri) oynar, ama morph ağırlıkları spec'ten ayrıca sürülemez.
+- Gölge, tek bir yönlü ışığın PCF-soft gölgesidir; AO, yansıma, DoF ve hareket bulanıklığı yoktur (bloom ve vinyet `style` ile var). Ağır sinematik görünüm için §5.8 (Blender) kullanılır.
+- Morph target'lı klipler (ör. RobotExpressive yüz ifadeleri) oynar. Morph ağırlıkları spec'ten yalnız model `lipsync` ile sürülür (genel morph track'i yok).
 - Şeffaf arka plan yalnız `.webm`, `.mov` ve `--still` PNG'de alfa verir. `--workers` alfa çıktıda kullanılmaz ve `grain` uygulanmaz.
 - Çok ağır sahnelerde (yüz binlerce üçgen, 1080p, SwiftShader) kare başına süre saniyeleri bulabilir. `--scale 0.5` ve `--workers` kullan; GPU varsa `--gl gpu` dene.
 

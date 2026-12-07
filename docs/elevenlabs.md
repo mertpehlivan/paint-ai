@@ -76,6 +76,7 @@ Taslakta `eleven_flash_v2_5`, final kayıtta `eleven_multilingual_v2` veya `elev
 | `lines[].pause_after` | bu satırdan sonra sessizlik (sn), varsayılan `--gap` |
 | `lines[].mouth` | SVG'de açık ağız katmanının id'si → dudak senkronu |
 | `lines[].mouth_closed` | kapalı ağız katmanı (opsiyonel) |
+| `lines[].visemes` | `mouth` yerine viseme ağız seti: `{"A": id, "E": id, "O": id, "MBP": id, "FV": id, "rest": id}` ya da önek `"kahraman-agiz"` (→ `kahraman-agiz-A`, `-E`, `-O`, `-MBP`, `-FV`, `-rest`). Kurallar: `docs/film-yapimi.md` §4.11 |
 | `lines[].settings` | satıra özel ses ayarı |
 
 Süreklilik için script her satıra `previous_text` / `next_text` gönderir; tonlama cümleler arasında doğal akar.

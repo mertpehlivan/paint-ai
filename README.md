@@ -11,10 +11,10 @@
 | Yetenek | Nasıl |
 |---|---|
 | **Çizim** | Araştır → kompozisyon → değer/renk planı → katman katman SVG → render → eleştir → düzelt (2–4 tur) |
-| **32 üslup** | Osmanlı/Pers minyatürü, İznik çinisi, ebru, ukiyo-e, sumi-e, suluboya, yağlıboya, empresyonizm, puantilizm, kübizm, art nouveau, art deco, Bauhaus, pop art, ligne claire, manga, flat vector, izometrik, piksel, low-poly, gravür, karakalem, pastel, vitray, mozaik, kolaj, çocuk kitabı, konsept sanat, Karagöz, retro afiş, synthwave… |
-| **2D film (süre sınırsız)** | Katmanlı SVG + JSON zaman çizelgesi → kamera (pan/zoom/paralaks), kukla animasyonu, göz kırpma, dudak senkronu, altyazı, başlık kartları, geçişler → MP4 |
-| **Ses (ElevenLabs)** | Çok karakterli diyalog/anlatım (kelime zamanlarıyla), ses efekti, müzik; kota kontrolü, dry-run |
-| **3D (Meshy)** | Metinden 3D karakter → doku → rig → animasyon kütüphanesi → GLB → three.js ile kare kare film |
+| **35 üslup** | Osmanlı/Pers minyatürü, İznik çinisi, ebru, ukiyo-e, sumi-e, suluboya, yağlıboya, empresyonizm, puantilizm, kübizm, art nouveau, art deco, Bauhaus, pop art, ligne claire, manga, flat vector, izometrik, piksel, low-poly, gravür, karakalem, pastel, vitray, mozaik, kolaj, çocuk kitabı, konsept sanat, Karagöz, retro afiş, synthwave… |
+| **2D film (süre sınırsız)** | Katmanlı SVG + JSON zaman çizelgesi → kamera (pan/zoom/paralaks), kukla animasyonu, göz kırpma, viseme dudak senkronu, morph, parçacık, line boil, motion blur, whip pan, sinemaskop letterbox, altyazı, başlık kartları, geçişler → MP4; etkileşimli/kaydırmalı HTML |
+| **Ses (ElevenLabs)** | Çok karakterli diyalog/anlatım (karakter zamanlarıyla), ses efekti, müzik; konuşma altında müzik kısma (ducking), −14 LUFS; kota kontrolü, dry-run |
+| **3D (Meshy)** | Metinden 3D karakter → doku → rig → animasyon kütüphanesi → GLB → three.js ile kare kare film; model normalizasyonu (`fit`), lens (mm), plan ölçeğiyle otomatik kadraj, toon/outline, bloom, vinyet |
 | **Yönetmenlik** | Tek tur soru, `TREATMENT.md`, çekim listesi, okuma süresi kontrolü, kontakt sayfası, teslim paketi |
 
 ## Kurulum
@@ -115,6 +115,7 @@ python scripts/meshy.py library --search "hip hop"
 python scripts/meshy.py make "stylized sci-fi hero, red and blue armor" --out meshy-models/dancer --names "Hip Hop Dance" "Boom Dance" "Bubble Dance"
 python scripts/film3d.py --list-clips meshy-models/dancer/animation_glb.glb
 python scripts/film3d.py spec3d.json film3d.mp4 --preview
+python scripts/film3d.py examples/film3d-demo/spec3d-kadraj.json kadraj --strip 1 11 --strip-step 2   # plan ölçekleri
 
 # Film
 python scripts/film.py spec.json film.mp4 --preview        # kontakt sayfası + gif
@@ -153,6 +154,7 @@ Skill'in kendisini geliştirmek için: [assets/prompts/skill-gelistirme.md](asse
 | [docs/film-yapimi.md](docs/film-yapimi.md) | Animasyon ilkeleri → kod, spec formatının tamamı, kamera tarifleri, geçişler, ses |
 | [docs/elevenlabs.md](docs/elevenlabs.md) | Ses: kurulum, modeller, diyalog dosyası, dudak senkronu, maliyet |
 | [docs/ses-kutuphaneleri.md](docs/ses-kutuphaneleri.md) | Açık ses efekti ve müzik platformları (Pixabay, Freesound, Openverse...), lisanslar, atıf |
+| [docs/3d-ve-ses-hatti.md](docs/3d-ve-ses-hatti.md) | 3D motor seçimi, model normalizasyonu, lens ve otomatik kadraj, ışık/post, hibrit 2D+3D, önce ses, viseme dudak senkronu, ElevenLabs ayarları, miksaj ve ducking, ffmpeg şablonları |
 | [docs/meshy-3d.md](docs/meshy-3d.md) | 3D: Meshy ile karakter/rig/animasyon, three.js film hattı |
 | [docs/lemo-opuscar-notlari.md](docs/lemo-opuscar-notlari.md) | Lemo-Opuscar'dan alınan yönetmenlik dersleri |
 
@@ -162,14 +164,15 @@ Skill'in kendisini geliştirmek için: [assets/prompts/skill-gelistirme.md](asse
 paint-ai/
 ├── SKILL.md
 ├── scripts/  doctor.py · new_project.py · svglint.py · svgkit.py · render.py · qa.py · svgexport.py · film.py · film3d.py · voice.py · sounds.py · meshy.py
-├── docs/     cizim-turleri.md · yonetmenlik.md · svg-teknikleri.md · uretim-ve-qa.md · film-yapimi.md · elevenlabs.md · ses-kutuphaneleri.md · meshy-3d.md · lemo-opuscar-notlari.md
+├── docs/     cizim-turleri.md · yonetmenlik.md · svg-teknikleri.md · uretim-ve-qa.md · 3d-ve-ses-hatti.md · film-yapimi.md · elevenlabs.md · ses-kutuphaneleri.md · meshy-3d.md · lemo-opuscar-notlari.md
 ├── assets/   templates/ (proje iskeleti) · prompts/skill-gelistirme.md
 ├── evals/    test senaryoları
 └── examples/
     ├── devsirme/   devsirme.py · devsirme.svg/png · dialog.json · build.py · spec.json · devsirme.mp4
     ├── film-demo/  scene.svg · spec.json · demo.mp4
-    ├── film3d-demo/ spec3d.json · demo3d.mp4
-    ├── efektler/   gece.svg · ates.svg · spec.json · efekt.mp4 · efekt.html (yeni efekt vitrini)
+    ├── film3d-demo/ spec3d.json · demo3d.mp4 · spec3d-kadraj.json (otomatik kadraj)
+    ├── efektler/   gece.svg · ates.svg · spec.json · efekt.mp4 · efekt.html (efekt vitrini)
+    ├── viseme/     yuz.svg · spec.json · viseme.mp4 (viseme ağız + ducking + letterbox)
     └── hero-dance/ spec3d.json · hero.mp4 (ücretsiz CC0 model, 3D dans)
 ```
 

@@ -120,6 +120,7 @@ Gerekenler: Python 3.9+, `playwright` ve bir Chromium (`python -m playwright ins
 | `bpm` | yok | Görünmez tempo ızgarası. Verilince zaman alanlarına `"8b"` (8. vuruş) yazılabilir: `t`, `t0`, `t1`, `start`, `idle`, `hover`, `click` mutlak vuruş; `hold`, `duration`, `stagger`, `period`, `every`, `fadeIn`, `fadeOut`, `ramp` vuruş cinsinden süre. 24 fps'te kare tam düşen tempolar: 60, 72, 80, 90, 96, 120, 144 (diğerlerinde uyarı verir). |
 | `beatOffset` | 0 | Izgaranın başlangıcı (sn): müziğin ilk vuruşu 0.42 sn'deyse `0.42`. |
 | `interactive` | yok | `--html` oynatıcısını durum makinesine çevirir: `{"idle": [t0, t1], "hover": [t0, t1], "click": [t0, t1]}`. Boştayken `idle` aralığı döngüde, fare üstüne gelince `hover` aralığı oynar ve sonunda tutar, fare çıkınca geri sarar, tıklayınca `click` bir kez oynar. Saniye ya da `"4b"`. |
+| `letterbox` | yok | Sinemaskop çubukları: `2.39`, `"2.39:1"`, `1.85` ya da `{"ratio": 2.39, "color": "#000"}`. Çubuklar karenin içine çizilir (çıktı boyutu değişmez); altyazı alt çubuğun hemen üstüne çıkar. Önemli öğeleri çubukların arasındaki alana yerleştir. |
 | `comment`, `notes`, `title` | — | Serbest not alanları, yok sayılır. |
 
 Bilinmeyen alanlar **uyarı** verir (yazım hatalarını yakalamak için).
@@ -256,6 +257,7 @@ Plan alanları: `svg`, `duration` (zorunlu), `name`, `background`, `fit`, `trans
 
 - Klip alanları: `file`, `t` (ya da `start`; başlama anı), `volume` (1), `fadeIn`, `fadeOut` (filmin sonuna göre), `from` (dosyanın içinde başlangıç noktası), `duration` (kırpma), `loop`.
 - `music`, varsayılan olarak döngüde çalar ve son 1.5 sn'de söner.
+- **Ducking**: `"music": {"file": "muzik.mp3", "volume": 0.35, "duck": 12, "duckRamp": 0.25}`. Her `audio` klibi çalarken müzik `duck` dB kısılır; `duckRamp` saniyede iner ve geri çıkar (klipler arasında 2×ramp'tan kısa boşluk varsa müzik kısık kalır). Konuşma altında 10–15 dB iyi bir başlangıçtır. Efekt klibi müziği kısmasın: o klibe `"noDuck": true`. Klip süresi `duration` alanından ya da ffprobe ile dosyadan okunur. `--html` oynatıcısı da aynı rampayla kısar.
 - Hepsi ffmpeg'de `adelay` ve `amix` ile tek seferde karıştırılır, film süresine kırpılır, ardından limiter ya da `loudness` uygulanır.
 - Plan içindeki `audio` için `t` planın kendi saatine göredir.
 
@@ -269,7 +271,25 @@ Kural basittir: bir **ünlü** (a e ı i o ö u ü â î û ve Latin ünlüleri)
 
 Üst düzey `lipsync` (genel zaman) o katmanı içeren ve zamanı örtüşen bütün planlara uygulanır. Plan içindeki `lipsync` sadece o plana uygulanır.
 
-Daha zengin ağız için Preston Blair'in 9 şekli kullanılabilir (A/I, E, O, U, C/D/G/K, F/V, L/Th, M/B/P, dinlenme). Bunları bir `switches` grubu olarak çizip zamanları elle verebilirsin. Genel kural: ünlüleri tut, ünsüzleri hızlı geç, cümle aralarında dinlenme şekline dön.
+**Viseme ağız seti** (açık/kapalı yerine): `{"alignment": "ses/l01.json", "t": 1.5, "visemes": {"A": "agiz-A", "E": "agiz-E", "O": "agiz-O", "MBP": "agiz-MBP", "FV": "agiz-FV", "rest": "agiz-dinlen"}}`. Her harf bir şekle eşlenir:
+
+| Anahtar | Harfler | Ağız | Yoksa |
+|---|---|---|---|
+| `A` | a â | çene açık, geniş | — |
+| `E` | e | yarı açık, yayvan | A |
+| `I` | ı i y | dar, dişler görünür | E |
+| `O` | o | yuvarlak, açık | A |
+| `U` | ö u ü | küçük yuvarlak, öne | O |
+| `MBP` | m b p | dudaklar kapalı | rest |
+| `FV` | f v | alt dudak üst dişte | etc |
+| `L` | l | dil üst dişte | etc |
+| `WQ` | w q | büzük | U |
+| `etc` | diğer ünsüzler (t d n s z k g r c ç ş j h) | dişler yakın, hafif açık | E |
+| `rest` | sessizlik | kapalı, nötr | gizle |
+
+En az `A` ile `rest` ver; eksik şekiller "Yoksa" sütunundaki şekle düşer. Ağız "ikişer karede" (12 Hz) değişir ve her pencerede en görünür şekil seçilir: önce dudak kapanması (M/B/P), sonra ünlüler, sonra F/V. Böylece her şekil en az 2 kare kalır ve kısa ünlüler kaybolmaz. Şekil sesten 1 kare önce gelir (`"lead": 0.042` ile değiştirilebilir), 0.12 sn'den uzun sessizlikte ağız `rest`'e döner. Şekilleri aynı `<g transform="translate(ağız)">` içinde, aynı (0,0) merkezinde çiz; yalnız biri görünür.
+
+Genel kural: ünlüleri tut, ünsüzleri hızlı geç, cümle aralarında dinlenme şekline dön.
 
 ---
 

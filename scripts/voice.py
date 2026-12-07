@@ -26,6 +26,8 @@ tts çıktısı (--out klasörüne):
   l01.mp3, l01.json  (alignment + words + duration)
   manifest.json      (satırlar, süreler, yerleşim zamanları)
   film-audio.json    (film.py spec'ine yapıştırılacak "audio", "lipsync", "subtitles" blokları)
+                     Satırda "mouth"/"mouth_closed" -> açık/kapalı ağız; "visemes": {"A": id, ...} ya da
+                     "visemes": "kahraman-agiz" (kahraman-agiz-A/-E/-O/-MBP/-FV/-rest) -> viseme ağız seti
 """
 import argparse
 import base64
@@ -248,7 +250,12 @@ def cmd_tts(a):
         manifest.append({"id": lid, "speaker": line.get("speaker"), "text": line["text"],
                          "file": mp3.name, "t": round(t, 3), "duration": round(dur, 3)})
         audio.append({"file": str(mp3.as_posix()), "t": round(t, 3), "volume": 1.0})
-        if line.get("mouth"):
+        vis = line.get("visemes")
+        if isinstance(vis, str):      # "visemes": "kahraman-agiz" -> kahraman-agiz-A, -E, -O, -MBP, -FV, -rest
+            vis = {k: f"{vis}-{k}" for k in ("A", "E", "O", "MBP", "FV", "rest")}
+        if vis:
+            lipsync.append({"visemes": vis, "alignment": str(js.as_posix()), "t": round(t, 3)})
+        elif line.get("mouth"):
             lipsync.append({"layer": line["mouth"], "closed": line.get("mouth_closed"),
                             "alignment": str(js.as_posix()), "t": round(t, 3)})
         subs.append({"from": str(js.as_posix()), "t": round(t, 3), "speaker": line.get("speaker")})

@@ -33,6 +33,10 @@ Temel ilke: **görmeden "bitti" deme.** Her çıktıyı render et, Read ile aç,
 
 Karışık istek → baskın modu seç, diğerini alt adım olarak ekle. Örnek: "minyatür üslubunda 3D dans" → FİLM-3D + 2D arka plan (`backgroundSvg`).
 
+2D mi 3D mi? Karakter dönüyor, etrafında kamera dolaşıyor, gerçekçi beden hareketi (dans, dövüş, yürüyüş döngüsü) ya da derinlikte yürüme gerekiyorsa 3D seç. Üslup ağır basıyorsa (minyatür, suluboya, Karagöz), yüz ifadesi ve dudak senkronu önemliyse ya da sahne düz bir resim gibi okunacaksa 2D seç. İkisi birden gerekiyorsa hibrit kur: 3D model + `backgroundSvg`/`overlaySvg` + toon/outline. Konuşan yüz 2D katmanda kalsın.
+
+Ana zaman çizelgesi spec dosyasıdır: `dialog.json` → `voice.py` (sesler, karakter zamanları, `film-audio.json`) → `spec.json` / `spec3d.json` (`@l02` çapalarıyla sese kilitli kamera, katman, klip, altyazı, müzik) → `film.py` / `film3d.py` → MP4. `build.py` bu zinciri tek komutla yeniden üretir.
+
 ### 2.2 Ortamı kontrol et (film ve 3D için ilk iş)
 `python SKILL_DIR/scripts/doctor.py` komutunu çalıştır. Komut Python, Chrome/Edge, ffmpeg ve Playwright'ın varlığını ve hangi API anahtarlarının tanımlı olduğunu söyler; anahtar değerlerini yazmaz. Eksik bir şey varsa kurulum komutunu kullanıcıya söyle. Kendin kurma, kurulum kullanıcının makinesidir. Anahtar yoksa ücretsiz hatla devam et: ses `--dry-run`, 3D için CC0 modeller.
 
@@ -262,15 +266,24 @@ Kaynak `docs/meshy-3d.md`. İskelet: `new_project.py --type film3d`.
 1. **Model.**
    - Meshy anahtarı ve Pro plan varsa: `meshy.py balance` → `library --search "<hareket>"` (animasyonları adla bul, ID tahmin etme) → `character` / `rigcheck` / `rig` / `animate` ya da hepsi için `make`.
    - Meshy yoksa veya kullanıcı kredi harcamak istemiyorsa: ücretsiz CC0 riglenmiş modeller (three.js RobotExpressive, Quaternius, Kenney). Örnek: `examples/hero-dance/`.
-2. `film3d.py --list-clips model.glb` klip, materyal ve kemik adlarını verir. Renkleri `models[].materials` ile değiştir.
-3. `spec3d.template.json` içinde klipleri sese bağla (`@l02`). Klipler arasında 0.3–0.5 sn `fadeIn`/`fadeOut` ver. Kamera `keys` veya `orbit` kullan; §3B'deki boyut, hareket, tempo ve tutma kuralları burada da geçerlidir. Çekim boyutlarını `fov` ve mesafeyle ayarla.
+2. `film3d.py --list-clips model.glb` klip, materyal, kemik adlarını ve morph target olup olmadığını verir (boyut `--still`/`--preview` günlüğünde yazar). Renkleri `models[].materials` ile değiştir. Meshy ve diğer yapay zekâ modelleri rastgele ölçek ve kayık pivotla gelir: her modele gerçek boyunu `fit` ile ver (`"fit": 1.75`; ayaklar y=0'a oturur, pivot ortalanır). Plastik görünüyorsa `materials` ile `roughness` 0.6–0.85, metal olmayan her şeyde `metalness: 0`.
+3. `spec3d.template.json` içinde klipleri sese bağla (`@l02`). Klipler arasında 0.3–0.5 sn `fadeIn`/`fadeOut` ver. Kamera `keys` veya `orbit` kullan; §3B'deki boyut, hareket, tempo ve tutma kuralları burada da geçerlidir.
+   - Kamerayı körlemesine konumlandırma: key'lere plan ölçeği yaz (`{"t": 4, "shot": "medium", "angle": "low", "azimuth": 30}`). Mesafe öznenin kutusundan hesaplanır, özne yürürse kamera izler. Ölçekler: `establishing`, `wide`, `full`, `medium-full`, `medium`, `medium-close`, `close`, `extreme-close`. Açılar: `eye`, `low`, `high`, `bird`, `worm`. `dutch` ile yatay eğiklik.
+   - Görüş açısını `lens` (mm) ile seç: 24 geniş ve gergin, 35 anlatı, 50 doğal, 85 yakın plan ve portre. Aynı sahnede yakın plana geçerken lensi uzat (35 → 85); mesafe kendiliğinden ayarlanır.
+   - Sinemaskop hissi için `"letterbox": 2.39` (çubuklar karenin içine çizilir, kadraj ona göre hesaplanır). Atmosfer: `style.bloom` 0.2–0.6 (neon, ateş, gün batımı), `style.vignette` 0.3–0.6.
 4. 2D üslupla birleştirmek için: SVG sahnesini `backgroundSvg` / `overlaySvg` olarak ver, `style.shading: "toon"` ve outline kullan.
-5. Meshy rig'lerinde yüz kemiği yoktur. Dudak senkronu yerine geniş ve orta plan, jest klipleri ve anlatıcı kullan.
+5. Dudak senkronu (3D): model morph target taşıyorsa (Ready Player Me, VRoid, ARKit yüz) modele `"lipsync": {"alignment": "ses/l01.json", "t": ..., "preset": "arkit"}` (ya da `"oculus"`, ya da kendi `morphs` eşlemen) ver; yalnız çene kemiği varsa `"jaw": "<kemik>"`. Meshy rig'lerinde yüz kemiği ve morph yoktur: geniş ve orta plan, jest klipleri ve anlatıcı kullan; konuşan yüz şartsa yüzü 2D çiz ve `overlaySvg` katmanında viseme ağızla sür.
+   - Crossfade: `B.t0 = A.t1 − f`, `A.fadeOut = B.fadeIn = f` yaz, eğri `linear` ya da `easeInOut*` olsun; pencereler örtüşmezse ara karede bağlama pozu görünür. Root motion'lı yürüyüşte `inPlace: true` ver, yolu `tracks.position` ile çiz, ayak kaymasını `--strip` ile kontrol et.
+   - Hızlı orbit/pan 24 fps'te titrer: dönüş hızı saniyede yatay fov/7 dereceyi geçmesin.
 6. `python build.py --preview` → bak → düzelt → tam render.
 
 ### 3D. SES
 
 - **Anlatım ve diyalog** (ElevenLabs, `docs/elevenlabs.md`): `voice.py tts dialog.json --out ses`. Komut kelime zamanlarını, `manifest.json` ve `film-audio.json` (audio, lipsync, subtitles) dosyalarını üretir. Türkçe için `eleven_multilingual_v2` veya `eleven_v3` kullan. Önce `voice.py quota` çalıştır.
+- **Önce ses (audio-first):** diyaloğu ve anlatımı görüntüden önce üret. Süreler ve karakter zamanları (`ses/lXX.json`) kesinleşince zaman çizelgesini onlara kilitle (`@l02` çapaları); animasyonu sese göre kur, sesi animasyona göre kesme.
+- **Dudak senkronu (2D):** ağzı en az 6 şekille çiz (`A`, `E`, `O`, `MBP`, `FV`, `rest`; isteğe bağlı `I`, `U`, `L`, `etc`), hepsi aynı `<g transform="translate(ağız)">` içinde ve aynı (0,0) merkezinde dursun. Spec'te `lipsync` girdisine `visemes` haritası ver. Ağız ikişer karede değişir, dudak kapanması (M/B/P) önceliklidir. Yalnız açık/kapalı ağız (`layer`/`closed`) uzak planlar için yeterlidir.
+- **ElevenLabs ayarları:** `<break time="1.0s"/>` yalnız `eleven_multilingual_v2` / `flash_v2_5`'te ve en fazla 3 sn; `eleven_v3`'te üç nokta ve ses etiketleri (`[whispers]`, `[laughs]`) kullan. Duyguya göre ayar tablosu `docs/3d-ve-ses-hatti.md` §9.
+- **Miksaj:** konuşma her zaman en önde. Ortam ve efekt kliplerine `"noDuck": true` ver ki müziği kısmasınlar. Müziğe `"duck": 12` ver: konuşma boyunca 12 dB kısılır, 0.25 sn'de iner ve çıkar. Ortam sesi müzikten 3–6 dB aşağıda, efekt aksiyona göre. Son miksi web için `"loudness": -14` ile normalize et.
 - **Efekt ve müzik üretimi:** `voice.py sfx "<tarif>" --duration 3` (0.5–30 sn), `voice.py music "<tarif>" --length N --instrumental`.
 - **Hazır açık lisanslı sesler** (`docs/ses-kutuphaneleri.md`):
   - Ara: `sounds.py search "rain on roof" --type sfx --license commercial`. Openverse ve Wikimedia anahtar istemez; Freesound için `FREESOUND_API_KEY` gerekir.
@@ -367,6 +380,7 @@ Her kuralın nedeni yanında. Neden önemli olduklarını bil; kör kural olarak
 | `docs/film-yapimi.md` | `film.py` spec referansı, animasyon ilkeleri, sorun giderme |
 | `docs/elevenlabs.md` | Ses kurulumu, modeller, `dialog.json`, dudak senkronu |
 | `docs/ses-kutuphaneleri.md` | Açık ses ve müzik platformları, lisanslar |
+| `docs/3d-ve-ses-hatti.md` | 3D motor seçimi, Meshy normalizasyonu, rig/retarget, lens ve otomatik kadraj, PBR/post, hibrit 2D+3D, önce ses, viseme, ElevenLabs ayarları, miksaj, ffmpeg şablonları |
 | `docs/meshy-3d.md` | Meshy API, 3D hattı, `film3d.py` referansı |
 | `docs/lemo-opuscar-notlari.md` | Film iş akışı için alınan dersler |
 | `examples/devsirme/` | Uçtan uca örnek: minyatür → 2D film |
