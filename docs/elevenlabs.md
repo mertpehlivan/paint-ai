@@ -1,0 +1,143 @@
+# ElevenLabs ile ses: seslendirme, diyalog, efekt, müzik
+
+paint-ai filmleri sesi `scripts/voice.py` ile üretir. Script yalnızca Python standart kütüphanesini kullanır; ElevenLabs REST API'sine doğrudan istek atar.
+
+## Kurulum
+
+1. ElevenLabs hesabından API anahtarı al (Profile → API Keys).
+2. Anahtarı **ortam değişkenine** koy, asla bir dosyaya, spec'e ya da commit'e yazma:
+
+```powershell
+[Environment]::SetEnvironmentVariable("ELEVENLABS_API_KEY", "<anahtar>", "User")
+```
+
+(Yeni terminal aç.) macOS/Linux: `export ELEVENLABS_API_KEY=...` satırını `~/.zshrc` / `~/.bashrc`'ye ekle.
+
+3. Kotayı kontrol et:
+
+```powershell
+python scripts/voice.py quota
+```
+
+> **Kural (Claude için):** her `tts` çağrısından önce script kalan karakter kotasını kontrol eder; yetmezse durur. Claude bu durumda kullanıcıya bildirir; kredi/abonelik satın almaz, başka hesaba geçmez.
+
+## Ses seçimi
+
+```powershell
+python scripts/voice.py voices --language tr
+python scripts/voice.py voices --search "old man"
+```
+
+Çıktı: `voice_id  ad  cinsiyet  yaş  aksan  [diller]`. Karakter başına bir ses seç; `dialog.json` içindeki `voices` sözlüğüne yaz.
+
+Karakter → ses eşlemesi için ipuçları:
+- **Anlatıcı**: sakin, orta yaş, düşük `style`, `stability` 0.5–0.6.
+- **Otoriter karakter** (komutan, yeniçeri ağası): derin ses, `stability` 0.3–0.4 (daha canlı vurgu).
+- **Çocuk/genç**: hafif, yüksek tonlu sesler; ElevenLabs gerçek çocuk sesi sunmayabilir, genç yetişkin sesi + `speed` 1.05.
+- Aynı filmde iki karakter aynı sesi kullanmasın.
+
+## Modeller (Aralık 2026)
+
+| Model | Türkçe | Not |
+|---|---|---|
+| `eleven_multilingual_v2` | ✔ | Varsayılan, kararlı, 10k karakter/istek |
+| `eleven_v3` | ✔ | Daha ifadeli, 5k karakter/istek |
+| `eleven_v4` / `eleven_v4_turbo` | ✔ | En yeni; turbo düşük gecikme, audio tag desteği |
+| `eleven_flash_v2_5` | ✔ | Hızlı/ucuz, taslak için ideal |
+| `eleven_text_to_sound_v3` | — | Ses efekti (varsayılan) |
+| `music_v2_5` | — | Müzik (varsayılan; `music_v1` 2027-01-31'de kalkıyor) |
+
+Taslakta `eleven_flash_v2_5`, final kayıtta `eleven_multilingual_v2` veya `eleven_v3` kullanmak kotayı korur.
+
+## Diyalog dosyası (`dialog.json`)
+
+```json
+{
+  "model": "eleven_multilingual_v2",
+  "voices": {"Anlatıcı": "<voice_id>", "Yeniçeri": "<voice_id>"},
+  "settings": {"stability": 0.5, "similarity_boost": 0.75, "style": 0.1, "speed": 0.95},
+  "lines": [
+    {"id": "l01", "speaker": "Anlatıcı", "text": "Bin beş yüz elli sekiz...", "pause_after": 0.8},
+    {"id": "l02", "speaker": "Yeniçeri", "text": "Bu dört oğlan deftere yazılsın.",
+     "mouth": "yeniceri-agiz", "mouth_closed": "yeniceri-agiz-kapali",
+     "settings": {"stability": 0.35}}
+  ]
+}
+```
+
+| Alan | Anlamı |
+|---|---|
+| `model` | TTS modeli (satır bazında `line.model` ile ezilebilir) |
+| `voices` | konuşmacı adı → `voice_id` |
+| `settings` | `stability`, `similarity_boost`, `style`, `speed`, `use_speaker_boost` |
+| `lines[].id` | dosya adı (`l01.mp3`, `l01.json`) |
+| `lines[].speaker` | `voices` içindeki ad; altyazıda da görünür |
+| `lines[].text` | söylenecek metin. Sayıları yazıyla yaz ("bin beş yüz elli sekiz"), kısaltma kullanma |
+| `lines[].pause_after` | bu satırdan sonra sessizlik (sn), varsayılan `--gap` |
+| `lines[].mouth` | SVG'de açık ağız katmanının id'si → dudak senkronu |
+| `lines[].mouth_closed` | kapalı ağız katmanı (opsiyonel) |
+| `lines[].settings` | satıra özel ses ayarı |
+
+Süreklilik için script her satıra `previous_text` / `next_text` gönderir; tonlama cümleler arasında doğal akar.
+
+## Üretim
+
+```powershell
+python scripts/voice.py tts dialog.json --out ses --start 0.5 --gap 0.4
+```
+
+Çıktılar:
+- `ses/l01.mp3` … ses dosyaları
+- `ses/l01.json` … `alignment` (karakter başına başlangıç/bitiş sn), `words` (kelime zamanları), `duration`
+- `ses/manifest.json` … her satırın film içindeki başlangıcı (`t`) ve süresi
+- `ses/film-audio.json` … `film.py` spec'ine eklenecek hazır `audio`, `lipsync`, `subtitles` blokları
+
+Satırlar art arda yerleştirilir: `t(n+1) = t(n) + süre(n) + pause_after`. Filmin toplam süresini `manifest.json` → `total`'dan al, kamera ve karakter hareketlerini bu zamanlara göre yaz.
+
+### Efekt ve müzik
+
+```powershell
+python scripts/voice.py sfx "uzaktan mehter davulu, açık hava" --duration 3 --out ses/davul.mp3
+python scripts/voice.py music "ağır, hüzünlü ney taksimi, 16. yüzyıl" --length 30 --instrumental --out ses/muzik.mp3
+```
+
+- `sfx`: 0.5–30 sn; `--loop` döngüsel ortam sesi (rüzgâr, kalabalık) üretir; `--influence` (0–1) istemin ne kadar harfiyen uygulanacağı.
+- `music`: 3 sn'den itibaren her uzunluk (API tek istekte en fazla 600 sn üretir; daha uzunsa `voice.py` parçalara bölüp çapraz geçişle birleştirir); `--instrumental` sözsüz garanti eder. Müzik filmde konuşmanın altında `volume` 0.2–0.35 civarında kalmalı.
+
+### Anahtarsız deneme (`--dry-run`)
+
+Her komut `--dry-run` alır: API çağrılmaz, ffmpeg ile kısa ton/sessiz MP3 ve tahmini zamanlama (~14 karakter/sn) üretilir. Hikâye ritmini, kamera zamanlamasını ve dudak senkronunu krediye dokunmadan test etmek için önce dry-run ile filmi kur, sonra gerçek seslerle tekrar üret (zamanlar biraz değişir; `film-audio.json`'ı yeniden yapıştır).
+
+## Filme bağlama
+
+`ses/film-audio.json` içeriğini spec'e ekle, müziği ve efektleri elle ekle:
+
+```json
+{
+  "svg": "devsirme.svg",
+  "audio": [
+    {"file": "ses/l01.mp3", "t": 0.5},
+    {"file": "ses/davul.mp3", "t": 0.0, "volume": 0.6}
+  ],
+  "music": {"file": "ses/muzik.mp3", "volume": 0.25, "fade_out": 2.0},
+  "lipsync": [{"layer": "yeniceri-agiz", "closed": "yeniceri-agiz-kapali", "alignment": "ses/l02.json", "t": 7.76}],
+  "subtitles": [{"from": "ses/l02.json", "t": 7.76, "speaker": "Yeniçeri"}]
+}
+```
+
+Format ayrıntıları: [film-yapimi.md](film-yapimi.md).
+
+## Dudak senkronu için SVG hazırlığı
+
+Konuşan her karakterde iki katman:
+- `<path id="X-agiz-kapali" .../>` — normal kapalı ağız çizgisi
+- `<ellipse id="X-agiz" ... opacity="0"/>` — açık ağız (koyu iç, başlangıçta görünmez)
+
+`film.py`, alignment'taki ünlü harflerin (a e ı i o ö u ü …) etkin olduğu karelerde açık ağzı gösterir, ünsüz/boşluk/duraklamada kapatır. Daha zengin ağız şekilleri (A/O/M/F) için birden fazla katman çizip `film-yapimi.md`'deki gelişmiş yöntemi kullan.
+
+## Güvenlik ve maliyet
+- Anahtar yalnız `ELEVENLABS_API_KEY` ortam değişkeninde; repo'ya `.env` koyma (`.gitignore` bunu engeller).
+- Uzun filmde önce `quota`, sonra `--dry-run`, en son gerçek üretim.
+- Gerçek kişilerin sesini taklit etme (ses klonlama yalnızca izinli kendi sesin için).
+
+Kaynaklar: [Create speech with timing](https://elevenlabs.io/docs/api-reference/text-to-speech/convert-with-timestamps) · [Sound effects](https://elevenlabs.io/docs/api-reference/text-to-sound-effects/convert) · [Compose music](https://elevenlabs.io/docs/api-reference/music/compose) · [List voices](https://elevenlabs.io/docs/api-reference/voices/search) · [Models](https://elevenlabs.io/docs/models)

@@ -1,0 +1,9 @@
+# secrets
+.env
+*.key
+# generated audio from dry runs / local voice renders
+examples/**/ses/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

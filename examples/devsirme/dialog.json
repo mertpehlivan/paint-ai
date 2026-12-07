@@ -1,0 +1,15 @@
+{
+  "model": "eleven_multilingual_v2",
+  "voices": {
+    "Anlatıcı": "VOICE_ID_ANLATICI",
+    "Yeniçeri": "VOICE_ID_YENICERI",
+    "Kâtip": "VOICE_ID_KATIP"
+  },
+  "settings": {"stability": 0.5, "similarity_boost": 0.75, "style": 0.1, "speed": 0.95},
+  "lines": [
+    {"id": "l01", "speaker": "Anlatıcı", "text": "Bin beş yüz elli sekiz. Rumeli'de küçük bir köy. Devşirme memurları yine geldi.", "pause_after": 0.8},
+    {"id": "l02", "speaker": "Yeniçeri", "text": "Bu dört oğlan deftere yazılsın. İstanbul'a, Acemi Ocağı'na gidecekler.", "mouth": "yeniceri-agiz", "mouth_closed": "yeniceri-agiz-kapali", "settings": {"stability": 0.35}},
+    {"id": "l03", "speaker": "Kâtip", "text": "Yazıldı ağam. Adları, babaları, köyleri... hepsi defterde.", "mouth": "katip-agiz"},
+    {"id": "l04", "speaker": "Anlatıcı", "text": "Ailelerinden koparılan bu çocuklar, yıllar sonra imparatorluğun askerleri ve devlet adamları olacaktı."}
+  ]
+}

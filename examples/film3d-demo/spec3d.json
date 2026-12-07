@@ -1,0 +1,50 @@
+{
+  "comment": "film3d.py demo: three.js RobotExpressive (CC0, loaded from threejs.org at render time). Idle -> Wave -> Dance -> Walking with 0.5 s crossfades, turn + walk-off track, orbiting camera, toon shading + outline, title, subtitle, music bed.",
+  "fps": 24,
+  "duration": 12,
+  "size": [1280, 720],
+  "environment": "toon",
+  "background": {"gradient": ["#f7ead0", "#efd3a8"]},
+  "style": {"shading": "toon", "toonSteps": 3, "outline": {"thickness": 0.004, "color": "#2a1d14"}},
+  "ground": {"type": "solid", "color": "#e2c294", "radius": 60},
+  "fog": {"color": "#efd3a8", "near": 18, "far": 45},
+  "fade": {"in": 0.5, "out": 0.8},
+  "crf": 24,
+  "loudness": -14,
+  "music": {"file": "../film-demo/music.m4a", "volume": 0.25, "fadeOut": 1.5},
+
+  "models": [
+    {
+      "id": "robot",
+      "file": "https://threejs.org/examples/models/gltf/RobotExpressive/RobotExpressive.glb",
+      "position": [0, 0, 0],
+      "rotation": [0, 0, 0],
+      "clips": [
+        {"name": "Idle",    "t0": 0,   "t1": 3.4,  "fadeOut": 0.5},
+        {"name": "Wave",    "t0": 2.9, "t1": 5.6,  "fadeIn": 0.5, "fadeOut": 0.5},
+        {"name": "Dance",   "t0": 5.1, "t1": 8.6,  "fadeIn": 0.5, "fadeOut": 0.5},
+        {"name": "Walking", "t0": 8.1, "t1": 12,   "fadeIn": 0.5}
+      ],
+      "tracks": [
+        {"t": 8.1,  "rotation": [0, 0, 0]},
+        {"t": 8.9,  "rotation": [0, 108, 0], "ease": "easeInOutSine"},
+        {"t": 8.6,  "position": [0, 0, 0]},
+        {"t": 12,   "position": [4.5, 0, -1.5], "ease": "linear"}
+      ]
+    }
+  ],
+
+  "camera": {
+    "fov": 35,
+    "orbit": {"center": [0, 2.6, 0], "radius": 15, "radiusEnd": 12.5, "height": 0.8, "startDeg": -35, "endDeg": 40, "t0": 0, "t1": 12, "ease": "easeInOutSine"}
+  },
+
+  "titles": [
+    {"t0": 0.3, "t1": 4.3, "text": "film3d.py", "sub": "paint-ai · deterministik 3D film", "pos": "top", "size": 0.09, "color": "#3b2a1e"}
+  ],
+  "subtitleStyle": {"size": 0.042, "bottom": 0.07},
+  "subtitles": [
+    {"t0": 3.1, "t1": 5.9, "text": "Merhaba! Ben paint-ai'nin 3D oyuncusuyum.", "speaker": "Robot"},
+    {"t0": 8.4, "t1": 11.2, "text": "Şimdilik bu kadar, görüşürüz!", "speaker": "Robot"}
+  ]
+}

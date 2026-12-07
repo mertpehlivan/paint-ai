@@ -1,0 +1,84 @@
+{
+  "comment": "film.py demo: 2 shots (wide sunrise -> close-up greeting), crossfade, Ken Burns zoom, parallax, squash/stretch hop, anticipation + overshoot wave, blink, lip-sync + subtitles from an alignment file, voice clip + music bed.",
+  "svg": "scene.svg",
+  "fps": 24,
+  "size": [1280, 720],
+  "background": "#000",
+  "defaultEase": "easeInOutCubic",
+  "fade": {"in": 0.6, "out": 0.8},
+  "grain": 3,
+  "loudness": -14,
+  "crf": 22,
+  "music": {"file": "music.m4a", "volume": 0.22, "fadeOut": 1.5},
+  "titles": [
+    {"t0": 0.4, "t1": 4.4, "text": "Günaydın", "sub": "paint-ai · film.py demo", "pos": "top", "size": 0.1}
+  ],
+  "subtitleStyle": {"size": 0.045, "bottom": 0.07},
+
+  "scenes": [
+    {
+      "name": "genis-plan",
+      "duration": 6.5,
+      "camera": [
+        {"t": 0, "view": [0, 0, 1280, 720]},
+        {"t": 6.5, "view": [130, 110, 980], "ease": "easeInOutSine"}
+      ],
+      "parallax": {"sky": 0, "sun": 0.2, "clouds": 0.3, "hills-far": 0.6},
+      "tracks": {
+        "sun":     [{"t": 0, "y": 330}, {"t": 4.8, "y": 0, "ease": "easeOutSine"}],
+        "sky-day": [{"t": 0.5, "opacity": 0}, {"t": 5.0, "opacity": 1, "ease": "easeInOutSine"}],
+        "kid": {
+          "pivot": "bottom",
+          "keys": [
+            {"t": 2.2,  "y": 0,   "scale": [1, 1]},
+            {"t": 2.45, "y": 0,   "scale": [1.08, 0.9],  "ease": "easeOutQuad"},
+            {"t": 2.7,  "y": -26, "scale": [0.94, 1.08], "ease": "easeOutCubic"},
+            {"t": 2.95, "y": 0,   "scale": [1.08, 0.92], "ease": "easeInQuad"},
+            {"t": 3.25, "y": 0,   "scale": [1, 1],       "ease": "easeOutBack"}
+          ]
+        },
+        "kid-arm": [
+          {"t": 3.0, "rotate": 0},
+          {"t": 3.3, "rotate": 14, "ease": "easeOutQuad"},
+          {"t": 3.8, "rotate": -150, "ease": "easeOutBack"},
+          {"t": 4.1, "rotate": -118, "ease": "easeInOutSine"},
+          {"t": 4.4, "rotate": -150, "ease": "easeInOutSine"},
+          {"t": 4.7, "rotate": -118, "ease": "easeInOutSine"},
+          {"t": 5.0, "rotate": -150, "ease": "easeInOutSine"},
+          {"t": 5.3, "rotate": -132, "ease": "easeInOutSine"}
+        ],
+        "kid-head": [{"t": 3.1, "rotate": 0}, {"t": 3.7, "rotate": 6, "ease": "easeOutBack"}]
+      },
+      "loops": [
+        {"type": "blink", "layer": "kid-eyes", "every": 2.8, "offset": 1.2},
+        {"type": "oscillate", "layer": "tree-top", "prop": "rotate", "amp": 2.5, "period": 3.2},
+        {"type": "oscillate", "layer": "cloud1", "prop": "x", "amp": 30, "period": 12, "ramp": 0},
+        {"type": "oscillate", "layer": "cloud2", "prop": "x", "amp": -20, "period": 10, "ramp": 0},
+        {"type": "oscillate", "layer": "kid-body", "prop": "scaleY", "amp": 0.015, "period": 2.6},
+        {"type": "oscillate", "layer": "kid-arm", "prop": "rotate", "amp": 14, "period": 0.6, "t0": 5.3, "t1": 7, "ramp": 0.2}
+      ]
+    },
+    {
+      "name": "yakin-plan",
+      "duration": 4.0,
+      "transition": {"type": "crossfade", "duration": 0.8},
+      "camera": [
+        {"t": 0, "center": [425, 440], "zoom": 2.6},
+        {"t": 4.0, "center": [425, 432], "zoom": 2.9, "ease": "easeInOutSine"}
+      ],
+      "parallax": {"sky": 0, "sun": 0.2, "clouds": 0.3, "hills-far": 0.6},
+      "tracks": {
+        "kid-arm": [{"t": 0, "rotate": -132}, {"t": 2.9, "rotate": -132}, {"t": 3.7, "rotate": -8, "ease": "easeInOutCubic"}],
+        "kid-head": [{"t": 0, "rotate": 6, "hold": 2.6}, {"t": 3.4, "rotate": 0, "ease": "easeInOutSine"}]
+      },
+      "loops": [
+        {"type": "oscillate", "layer": "kid-arm", "prop": "rotate", "amp": 14, "period": 0.6, "t0": 0, "t1": 2.9, "ramp": 0.25},
+        {"type": "blink", "layer": "kid-eyes", "times": [2.75]},
+        {"type": "oscillate", "layer": "tree-top", "prop": "rotate", "amp": 2.5, "period": 3.2}
+      ],
+      "audio": [{"file": "line1.mp3", "t": 0.6, "volume": 1.0}],
+      "lipsync": [{"layer": "kid-mouth-open", "closed": "kid-mouth-closed", "alignment": "line1.json", "t": 0.6}],
+      "subtitles": [{"from": "line1.json", "t": 0.6, "speaker": "Ali"}]
+    }
+  ]
+}
