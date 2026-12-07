@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+<defs><radialGradient id="kor" cx=".5" cy=".7" r=".6"><stop offset="0" stop-color="#ffb04a"/><stop offset=".5" stop-color="#7a2d1a"/><stop offset="1" stop-color="#1a0c08"/></radialGradient></defs>
+<rect width="1280" height="720" fill="url(#kor)"/>
+<rect y="560" width="1280" height="160" fill="#2a160d"/>
+<g id="ates"><path d="M600,560 Q590,470 640,400 Q690,470 680,560 Z" fill="#ffcf5a"/>
+  <path d="M615,560 Q612,500 640,455 Q668,500 665,560 Z" fill="#fff1b0"/></g>
+<g id="top"><circle cx="0" cy="0" r="34" fill="#e8463c" stroke="#2b1a12" stroke-width="4"/>
+  <path d="M-34,0 Q0,-14 34,0" fill="none" stroke="#2b1a12" stroke-width="3"/></g>
+<text id="alt" x="640" y="660" text-anchor="middle" font-family="Georgia, serif" font-size="40" fill="#ffe7b0">whip pan · smear · 12 fps</text>
+</svg>

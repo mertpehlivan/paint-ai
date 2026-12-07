@@ -8,6 +8,9 @@ python SKILL_DIR/scripts/film.py spec.json film --preview           # film.sheet
 python SKILL_DIR/scripts/film.py spec.json film --strip 2.0 3.5     # film.strip.png: 0.2 sn'de bir kare
 python SKILL_DIR/scripts/film.py spec.json kare.png --still 3.5     # tek kare
 python SKILL_DIR/scripts/film.py spec.json film.mp4 --scale 0.5     # yarım çözünürlük taslak
+python SKILL_DIR/scripts/film.py spec.json film.html --html         # etkileşimli HTML oynatıcı (aynı motor, ses yanında)
+python SKILL_DIR/scripts/film.py spec.json film.html --html --scroll   # kaydırmayla oynayan sayfa (scrollytelling, sessiz)
+python SKILL_DIR/scripts/qa.py spec.json --mp4 film.mp4             # tek komutla kalite kontrol listesi
 ```
 
 Gerekenler: Python 3.9+, `playwright` ve bir Chromium (`python -m playwright install chromium`, ya da `--browser chrome` ile sistem Chrome'u), önizleme için Pillow, PATH'te ffmpeg.
@@ -66,6 +69,8 @@ Gerekenler: Python 3.9+, `playwright` ve bir Chromium (`python -m playwright ins
 
 ---
 
+**SVG içindeki SMIL ve CSS animasyonları:** `<animate>`, `<animateTransform>`, `<animateMotion>` ve CSS `@keyframes` film.py'de duraklatılır ve filmin saatiyle sürülür. Yani elle yazılmış SMIL de MP4'e kare kare doğru düşer. Küçük, kendi kendine yeten döngüler (yıldız parıltısı, dönen çark) için SMIL yazmak spec'ten kısa olabilir. Hikâye zamanlaması (sese bağlı) her zaman spec'te olsun. Çalışan örnek: `examples/efektler/`.
+
 ## 3. SVG'yi animasyona hazırlamak
 
 - **Her hareketli parça bir `<g id="...">` olsun.** id'ler ASCII, tireli ve okunur olmalı: `kid-arm`, `yeniceri-kol`, `sky-day`. Spec'te olmayan bir id yazarsan film.py hata verir ve SVG'deki mevcut id'leri listeler.
@@ -111,6 +116,10 @@ Gerekenler: Python 3.9+, `playwright` ve bir Chromium (`python -m playwright ins
 | `crf` | 20 | x264 kalitesi (18 = çok iyi, 23 = küçük dosya). |
 | `grain` | 0 | Film greni (ffmpeg `noise`, zamansal). 3–8 arası hafif bir etki verir. |
 | `loudness` | yok | Son ses miksini bu LUFS değerine normalize eder (ör. `-14`). Verilmezse sadece limiter uygulanır. |
+| `stepFps` | 0 | Katman animasyonunu bu fps'e kuantalar (kısıtlı animasyon); kamera, parçacık ve altyazı akıcı kalır. Plan veya track düzeyinde de verilebilir. |
+| `bpm` | yok | Görünmez tempo ızgarası. Verilince zaman alanlarına `"8b"` (8. vuruş) yazılabilir: `t`, `t0`, `t1`, `start`, `idle`, `hover`, `click` mutlak vuruş; `hold`, `duration`, `stagger`, `period`, `every`, `fadeIn`, `fadeOut`, `ramp` vuruş cinsinden süre. 24 fps'te kare tam düşen tempolar: 60, 72, 80, 90, 96, 120, 144 (diğerlerinde uyarı verir). |
+| `beatOffset` | 0 | Izgaranın başlangıcı (sn): müziğin ilk vuruşu 0.42 sn'deyse `0.42`. |
+| `interactive` | yok | `--html` oynatıcısını durum makinesine çevirir: `{"idle": [t0, t1], "hover": [t0, t1], "click": [t0, t1]}`. Boştayken `idle` aralığı döngüde, fare üstüne gelince `hover` aralığı oynar ve sonunda tutar, fare çıkınca geri sarar, tıklayınca `click` bir kez oynar. Saniye ya da `"4b"`. |
 | `comment`, `notes`, `title` | — | Serbest not alanları, yok sayılır. |
 
 Bilinmeyen alanlar **uyarı** verir (yazım hatalarını yakalamak için).
@@ -141,6 +150,18 @@ Bir track ya bir key listesidir ya da `{pivot, ease, parallax, keys}` nesnesidir
 | `draw` | 0–1: çizgi çizilerek belirir (stroke-dash). Sadece stroke'lu şekillerde çalışır. |
 | `ease` | Bu key'e varan segmentin eğrisi. |
 | `hold` | Saniye. Aynı pozu `t + hold` anında tekrarlar (poz tutma). |
+| `attr` | `{"<öznitelik>": değer}`: aynı id'li öğenin herhangi bir sayısal ya da `#rrggbb` renk özniteliğini canlandırır. Örnekler: `feGaussianBlur` `stdDeviation`, `feTurbulence` `baseFrequency`, gradyan `stop` `offset` / `stop-color`, maske dairesinin `r`'si, `textPath` `startOffset`. Işık taraması, maske ile açılış, sıvı dolumu ve renk geçişi bununla yapılır. |
+| `blur` | px. Katmana otomatik Gauss bulanıklığı ekler: rack focus ve alan derinliği için. Örneğin ön plan 0 → 6, arka plan 3 → 0, 0.6–1.2 sn, `easeInOutSine`. |
+| `d` / `morph` | Şekil dönüşümü (yalnız `<path>`). `d` bir path verisi alır. `morph` başka bir path'in id'sini alır; `"@self"` öğenin özgün şeklidir. İki şekil otomatik olarak 200 noktaya örneklenir ve hizalanır, nokta sayılarının eşleşmesi gerekmez. Hedef şekilleri `<defs>` içine koy. |
+| `progress` | 0–1. Yörünge takibi: track düzeyinde `"path": "<rota id>"` gerekir. İsteğe bağlı `"autoRotate": true` ve `"rotateOffset": derece` alanları var. Katmanın pivotu rotanın üstünde ilerler. |
+
+**Track düzeyi alanlar** (`{pivot, ease, parallax, keys, ...}` nesnesinde):
+
+| Alan | Açıklama |
+|---|---|
+| `path`, `autoRotate`, `rotateOffset` | Yörünge takibi (`progress` key'leriyle birlikte). |
+| `motionBlur` | 0.2–0.6. x/y hızına orantılı yönlü bulanıklık (smear). Yalnız hızlı karelerde görünür, durunca net. |
+| `stepFps` | Bu katmanın animasyonunu 12 (ya da 8) fps'e kuantalar ("on twos", kısıtlı animasyon). Kamera akıcı kalır. Plan veya spec düzeyinde de verilebilir. |
 
 Her özellik ayrı bir kanaldır: bir key'de olmayan özellik o key'den etkilenmez. İlk key'den önce ilk değer, son key'den sonra son değer geçerlidir.
 
@@ -176,6 +197,9 @@ Hepsi key'lerin **üstüne eklenir**. Hepsinde `layer` alanı vardır; isteğe b
 | `blink` | `every` (3.5), `duration` (0.16), `offset` (0.6), `jitter` (0.25, düzensizlik), `times: [..]` (elle verilen anlar), `pivot` | Gözü dikey olarak kapatır: hızlı kapanır (%40), yavaş açılır (%60). |
 | `shake` | `amp` (6), `freq` (9) | Sarsıntı. `"layer": "@camera"` verilirse kamera sarsıntısı olur. |
 | `talk` | `layer` (switch grubu), `shapes: [..]`, `rest`, `rate` (10/sn), ve `intervals: [[a, b], ..]` ya da `t0`/`t1` ya da `who` | Hizalama dosyası olmadan "konuşuyormuş gibi" ağız. `who`, bu konuşmacının altyazıları ekrandayken çalışır. |
+| `boil` | `layer`, `scale` (2; 1.5–3 ince çizgi, 4–8 alev/su), `freq` (0.03), `fps` (12; 8–12 el çizimi hissi), `octaves` (1), `t0`/`t1` | Line boil: çizgiler kare kare titrer (feTurbulence + feDisplacementMap, tohum `fps` hızında değişir). Geniş alana uygulamak render'ı yavaşlatır; küçük gruba ver. |
+| `particles` | `layer` (yoksa oluşturulur; `under: "<id>"` o katmanın altına koyar), `kind` (`rain`, `snow`, `dust`, `embers`, `bubbles`), `count` (120), `area` [x,y,w,h] (varsayılan viewBox), `speed`, `size`, `color`, `wind`, `sway`, `seed`, `t0`/`t1` | Deterministik parçacık alanı. Derinlik: uzak parçacık küçük, yavaş ve soluk. t=0'da alan zaten dolu. |
+| `letters` | `layer` (bir `<text>`), `t0`, `stagger` (0.04), `duration` (0.5), `by` (`char`/`word`), `from` `{x,y,opacity,scale,rotate}`, `ease`, çıkış için `t1` + `to` | Kinetik tipografi: harf ya da kelime sırayla gelir. Özgün metin gizlenir, her parça ayrı `<text>` olur; iç `tspan` stilleri korunmaz. |
 
 `"layer": "@camera"` ile `oscillate` de kullanılabilir: `prop` değeri `x`, `y` ya da `zoom` olur (el kamerası hissi için).
 
@@ -204,6 +228,7 @@ Plan alanları: `svg`, `duration` (zorunlu), `name`, `background`, `fit`, `trans
 | `wipe-left` / `wipe-right` / `wipe-up` / `wipe-down` | Örtüşmeli, perde gibi silme. |
 | `iris` | Örtüşmeli, merkezden açılan daire. |
 | `slide-left` / `slide-right` | Örtüşmeli, eski plan itilerek çıkar. |
+| `whip-left` / `whip-right` | Örtüşmeli whip pan: eski plan yatay bulanıklıkla fırlar, yenisi girer. 0.25–0.45 sn. |
 | `fade` / `fadeblack` / `dip` | Örtüşmesiz. Önce siyaha kararır, sonra yeni plan açılır (her yarı `duration/2`). |
 | `fadewhite` | Aynısı, beyaza (ya da `"color": "#..."`). |
 
@@ -316,6 +341,7 @@ Gövdeyi de bir track ile `x` boyunca `linear` ilerlet. Dört temel poz (contact
   - spec'te bilinmeyen alan varsa
 - **Hatalar (render'ı durdurur):** SVG'de bulunmayan id (mevcut id'ler listelenir), bilinmeyen ease ya da loop türü, sayfadaki herhangi bir JS hatası, eksik ses ya da hizalama dosyası.
 - `--dump`: normalize edilmiş spec'i yazdırır (plan başlangıç zamanları, kanallar, lip-sync aralıkları).
+- `qa.py spec.json [--mp4 film.mp4]`: her sahne SVG'sine `svglint`, spec doğrulama, okuma süresi, orta karede çalışma zamanı hatası, MP4 süresi ve ses yüksekliği (−14 LUFS ±1.5) kontrollerini tek listede verir (✔ / ! / ✖). Resim için `qa.py scene.svg --focus x,y,w,h`.
 
 **Hız ve kalite seçenekleri:**
 - `--scale 0.5` taslak render verir.

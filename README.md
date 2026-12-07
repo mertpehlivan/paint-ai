@@ -84,8 +84,18 @@ Doğrudan `/paint-ai` yazarak da çağırabilirsin.
 # Yeni proje iskeleti (TREATMENT, SHOTLIST, scene.py, dialog.json, spec şablonu, build.py)
 python scripts/new_project.py filmim --type film --title "Kayıp Kalem" --duration "90 sn"
 
+# SVG yapısal tarama: kopuk parça, teğet, yinelenen id, NaN, kadraj, filtre bölgesi
+python scripts/svglint.py sahne.svg
+
 # SVG -> PNG (+ --check: gri ton / 3 değer / küçük resim öz-eleştiri sayfası)
 python scripts/render.py sahne.svg sahne.png --scale 2 --check
+
+# Teslimden önce tek komutla kalite kontrol (✔ geçti · ! bak · ✖ düzelt)
+python scripts/qa.py sahne.svg --focus 380,560,300,500
+python scripts/qa.py spec.json --mp4 film.mp4
+
+# Web'e hazır SVG: id izolasyonu, erişilebilirlik (title/desc/role), ondalık bütçesi, font denetimi
+python scripts/svgexport.py sahne.svg sahne.web.svg --title "Gece kayığı" --reduced-motion
 
 # Ses (ElevenLabs)
 python scripts/voice.py quota
@@ -110,6 +120,8 @@ python scripts/film3d.py spec3d.json film3d.mp4 --preview
 python scripts/film.py spec.json film.mp4 --preview        # kontakt sayfası + gif
 python scripts/film.py spec.json film.mp4 --strip 8 10     # 0.2 sn'lik şerit (kritik hareket)
 python scripts/film.py spec.json film.mp4                  # tam render
+python scripts/film.py spec.json film.html --html          # etkileşimli HTML oynatıcı
+python scripts/film.py spec.json film.html --html --scroll # kaydırmayla oynayan sayfa
 
 # Örneği baştan üret
 cd examples/devsirme
@@ -134,8 +146,10 @@ Skill'in kendisini geliştirmek için: [assets/prompts/skill-gelistirme.md](asse
 | Dosya | İçerik |
 |---|---|
 | [SKILL.md](SKILL.md) | Claude'un izlediği talimatlar (iş akışı, kurallar) |
-| [docs/cizim-turleri.md](docs/cizim-turleri.md) | Temel ilkeler (kompozisyon, değer, renk, perspektif, figür, ışık) + 32 üslup kartı + SVG zanaatı |
+| [docs/cizim-turleri.md](docs/cizim-turleri.md) | Temel ilkeler (kompozisyon, değer, renk, perspektif, figür, ışık) + 35 üslup kartı + SVG zanaatı |
 | [docs/yonetmenlik.md](docs/yonetmenlik.md) | Sinema dili: çekim boyutları, kamera hareketi, ışık-renk senaryosu, tempo, kurgu, ses tasarımı |
+| [docs/svg-teknikleri.md](docs/svg-teknikleri.md) | SVG çizim ve animasyon teknikleri: morph, yörünge, maske, line boil, parçacık, rack focus, kinetik yazı; LLM SVG hataları; motor seçimi |
+| [docs/uretim-ve-qa.md](docs/uretim-ve-qa.md) | Mikro dramaturji ve BPM, web'e teslim (id izolasyonu, erişilebilirlik, font güvenliği, kontrast), etkileşimli oynatıcı, QA döngüsü |
 | [docs/film-yapimi.md](docs/film-yapimi.md) | Animasyon ilkeleri → kod, spec formatının tamamı, kamera tarifleri, geçişler, ses |
 | [docs/elevenlabs.md](docs/elevenlabs.md) | Ses: kurulum, modeller, diyalog dosyası, dudak senkronu, maliyet |
 | [docs/ses-kutuphaneleri.md](docs/ses-kutuphaneleri.md) | Açık ses efekti ve müzik platformları (Pixabay, Freesound, Openverse...), lisanslar, atıf |
@@ -147,14 +161,15 @@ Skill'in kendisini geliştirmek için: [assets/prompts/skill-gelistirme.md](asse
 ```
 paint-ai/
 ├── SKILL.md
-├── scripts/  doctor.py · new_project.py · render.py · film.py · film3d.py · voice.py · sounds.py · meshy.py
-├── docs/     cizim-turleri.md · yonetmenlik.md · film-yapimi.md · elevenlabs.md · ses-kutuphaneleri.md · meshy-3d.md · lemo-opuscar-notlari.md
+├── scripts/  doctor.py · new_project.py · svglint.py · svgkit.py · render.py · qa.py · svgexport.py · film.py · film3d.py · voice.py · sounds.py · meshy.py
+├── docs/     cizim-turleri.md · yonetmenlik.md · svg-teknikleri.md · uretim-ve-qa.md · film-yapimi.md · elevenlabs.md · ses-kutuphaneleri.md · meshy-3d.md · lemo-opuscar-notlari.md
 ├── assets/   templates/ (proje iskeleti) · prompts/skill-gelistirme.md
 ├── evals/    test senaryoları
 └── examples/
     ├── devsirme/   devsirme.py · devsirme.svg/png · dialog.json · build.py · spec.json · devsirme.mp4
     ├── film-demo/  scene.svg · spec.json · demo.mp4
     ├── film3d-demo/ spec3d.json · demo3d.mp4
+    ├── efektler/   gece.svg · ates.svg · spec.json · efekt.mp4 · efekt.html (yeni efekt vitrini)
     └── hero-dance/ spec3d.json · hero.mp4 (ücretsiz CC0 model, 3D dans)
 ```
 

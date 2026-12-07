@@ -42,16 +42,16 @@ from pathlib import Path
 # ----------------------------------------------------------------------------------------
 # Constants
 # ----------------------------------------------------------------------------------------
-TOP_KEYS = {"svg", "fps", "duration", "size", "background", "fit", "defaultEase", "camera",
+TOP_KEYS = {"interactive", "bpm", "beatOffset", "stepFps", "svg", "fps", "duration", "size", "background", "fit", "defaultEase", "camera",
             "tracks", "loops", "switches", "parallax", "subtitles", "subtitleStyle", "titles",
             "audio", "music", "lipsync", "scenes", "fade", "crf", "grain", "loudness",
             "comment", "_comment", "title", "notes"}
-SCENE_KEYS = {"svg", "duration", "background", "fit", "camera", "tracks", "loops", "switches",
+SCENE_KEYS = {"stepFps", "svg", "duration", "background", "fit", "camera", "tracks", "loops", "switches",
               "parallax", "subtitles", "titles", "audio", "lipsync", "transition", "name",
               "comment", "_comment", "notes"}
-KEY_PROPS = {"x", "y", "rotate", "scaleX", "scaleY", "skewX", "skewY", "opacity", "draw"}
+KEY_PROPS = {"x", "y", "rotate", "scaleX", "scaleY", "skewX", "skewY", "opacity", "draw", "blur", "progress"}
 OVERLAP_TRANSITIONS = {"crossfade", "dissolve", "wipe-left", "wipe-right", "wipe-up",
-                       "wipe-down", "iris", "slide-left", "slide-right"}
+                       "wipe-down", "iris", "slide-left", "slide-right", "whip-left", "whip-right"}
 DIP_TRANSITIONS = {"fade", "fadeblack", "dip", "fadewhite"}
 # Vowels (Turkish + Latin) -> "mouth open" for the simple lip-sync heuristic.
 VOWELS = set("aeıioöuüâîûyAEIİOÖUÜÂÎÛYàáäèéêëìíòóôùúåæøœ")
@@ -240,6 +240,31 @@ def num(v, what):
         die(f"{what}: expected a number, got {v!r}")
 
 
+BEAT_RE = re.compile(r"^(-?\d+(?:\.\d+)?)b$")
+BEAT_TIMES = {"t", "t0", "t1", "start", "idle", "hover", "click"}                            # absolute: beat * spb + beatOffset
+BEAT_SPANS = {"hold", "duration", "stagger", "period", "every", "fadeIn", "fadeOut", "ramp"}  # lengths: beat * spb
+
+
+def resolve_beats(obj, spb: float, offset: float, key: str = ""):
+    """'8b' -> seconds on the spec's BPM grid (bpm + beatOffset)."""
+    if isinstance(obj, dict):
+        return {k: resolve_beats(v, spb, offset, k) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [resolve_beats(v, spb, offset, key) for v in obj]
+    if isinstance(obj, str):
+        m = BEAT_RE.match(obj.strip())
+        if m:
+            if not spb:
+                die(f"'{obj}': beat times need a top-level \"bpm\"")
+            b = float(m.group(1)) * spb
+            if key in BEAT_TIMES:
+                return round(b + offset, 4)
+            if key in BEAT_SPANS:
+                return round(b, 4)
+            die(f"'{key}': '{obj}' — beat values are allowed only in {sorted(BEAT_TIMES | BEAT_SPANS)}")
+    return obj
+
+
 def expand_holds(keys: list[dict]) -> list[dict]:
     """{"t":2, ..., "hold":1}  ->  same pose again at t=3 (a held pose)."""
     out = []
@@ -260,6 +285,8 @@ def norm_track(layer: str, tr, default_ease: str) -> dict:
         tr = {"keys": tr}
     ease = tr.get("ease", default_ease)
     channels: dict[str, list] = {}
+    attrs: dict[str, list] = {}
+    morph: list = []
     keys = sorted(expand_holds(tr.get("keys", [])), key=lambda k: num(k.get("t"), f"tracks.{layer} key t"))
     for k in keys:
         t = num(k["t"], f"tracks.{layer} key t")
@@ -267,6 +294,17 @@ def norm_track(layer: str, tr, default_ease: str) -> dict:
         vals = {}
         for name, v in k.items():
             if name in ("t", "ease", "comment"):
+                continue
+            if name == "attr":
+                if not isinstance(v, dict):
+                    die(f"tracks.{layer}: 'attr' must be an object, e.g. {{\"stdDeviation\": 4}}")
+                for an, av in v.items():
+                    if not (isinstance(av, (int, float)) or (isinstance(av, str) and re.fullmatch(r"#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?", av))):
+                        die(f"tracks.{layer}.attr.{an}: number or #rgb/#rrggbb colour expected, got {av!r}")
+                    attrs.setdefault(an, []).append({"t": t, "v": av, "e": e})
+                continue
+            if name in ("d", "morph"):
+                morph.append({"t": t, name: v, "e": e})
                 continue
             if name == "translate":
                 vals["x"], vals["y"] = v[0], v[1]
@@ -285,7 +323,12 @@ def norm_track(layer: str, tr, default_ease: str) -> dict:
                 warn(f"tracks.{layer}: unknown key property '{name}' (ignored)")
         for n, v in vals.items():
             channels.setdefault(n, []).append({"t": t, "v": num(v, f"tracks.{layer}.{n}"), "e": e})
-    return {"pivot": tr.get("pivot"), "channels": channels, "parallax": tr.get("parallax")}
+    if "progress" in channels and not tr.get("path"):
+        die(f"tracks.{layer}: 'progress' keys need a track-level \"path\": \"<route path id>\"")
+    return {"pivot": tr.get("pivot"), "channels": channels, "parallax": tr.get("parallax"), "attrs": attrs,
+            "morph": morph, "path": tr.get("path"), "autoRotate": bool(tr.get("autoRotate")),
+            "rotateOffset": float(tr.get("rotateOffset", 0)), "motionBlur": float(tr.get("motionBlur", 0)),
+            "stepFps": float(tr.get("stepFps", 0))}
 
 
 def norm_camera(keys, base: list[float], W: int, H: int, default_ease: str) -> list[dict]:
@@ -340,7 +383,7 @@ def normalize(spec: dict, base_dir: Path, allow_no_svg: bool = False) -> dict:
         raw_scenes, single = [], False
     if single:
         raw_scenes = [{k: spec[k] for k in ("svg", "duration", "camera", "tracks", "loops", "switches",
-                                            "parallax", "background", "fit") if k in spec}]
+                                            "parallax", "background", "fit", "stepFps") if k in spec}]
         if "duration" not in spec:
             die("'duration' is required (or use 'scenes' with per-scene durations)")
 
@@ -390,6 +433,7 @@ def normalize(spec: dict, base_dir: Path, allow_no_svg: bool = False) -> dict:
                            "ease": tr.get("ease", "easeInOutSine")},
             "background": sc.get("background", background), "fit": sc.get("fit", fit),
             "base": base, "cam": cam, "cam0": cam0, "tracks": tracks, "parallax": parallax,
+            "stepFps": float(sc.get("stepFps", spec.get("stepFps", 0)) or 0),
             "loops": [dict(l) for l in as_list(sc.get("loops"))], "switches": switches,
             "lipsync": [], "_raw": sc,
         })
@@ -484,7 +528,8 @@ def normalize(spec: dict, base_dir: Path, allow_no_svg: bool = False) -> dict:
             "fade": {"in": float(fade.get("in", 0)), "out": float(fade.get("out", 0)),
                      "color": fade.get("color", "#000")},
             "clips": clips, "music": music, "crf": int(spec.get("crf", 20)),
-            "grain": float(spec.get("grain", 0)), "loudness": spec.get("loudness")}
+            "grain": float(spec.get("grain", 0)), "loudness": spec.get("loudness"),
+            "interactive": spec.get("interactive")}
 
 
 # ----------------------------------------------------------------------------------------
@@ -593,6 +638,131 @@ function resolvePivot(el, spec) {
   });
 }
 
+// ---------------- effects helpers: filters, morph, particles, letters ----------------
+const NS = 'http://www.w3.org/2000/svg';
+const hexRgb = h => { h = h.replace('#', ''); if (h.length === 3) h = h.split('').map(c => c + c).join('');
+  return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); };
+function ensureDefs(svg) { let d = svg.querySelector(':scope > defs');
+  if (!d) { d = document.createElementNS(NS, 'defs'); svg.insertBefore(d, svg.firstChild); } return d; }
+function mk(tag, attrs, parent) { const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v); if (parent) parent.appendChild(e); return e; }
+function buildFx(svg, L, uid) {   // one filter per layer: [boil: turbulence -> displacement] -> [blur]
+  if (L.el.getAttribute('filter')) WARN.push(`layer '${L.id}': its own filter is replaced by film.py effects (boil/blur); move the filter to a parent <g>`);
+  const f = mk('filter', { id: '__fx_' + uid, x: '-25%', y: '-25%', width: '150%', height: '150%', 'color-interpolation-filters': 'sRGB' }, ensureDefs(svg));
+  let src = 'SourceGraphic';
+  if (L.boil) {
+    const b = L.boil;
+    L.turb = mk('feTurbulence', { type: 'turbulence', baseFrequency: b.freq ?? 0.03, numOctaves: b.octaves ?? 1, seed: 1, result: 'boilN' }, f);
+    L.disp = mk('feDisplacementMap', { in: src, in2: 'boilN', scale: b.scale ?? 2, xChannelSelector: 'R', yChannelSelector: 'G', result: 'boiled' }, f);
+    src = 'boiled';
+  }
+  if (L.channels.blur || L.mblur) L.blurFe = mk('feGaussianBlur', { in: src, stdDeviation: 0 }, f);
+  else if (src !== 'SourceGraphic') mk('feMerge', {}, f).appendChild(mk('feMergeNode', { in: src }));
+  L.el.setAttribute('filter', `url(#${f.id})`);
+}
+let tmpSvg = null;
+function samplePath(d, N) {
+  if (!tmpSvg) { tmpSvg = mk('svg', { width: 0, height: 0, style: 'position:absolute;visibility:hidden' }); document.body.appendChild(tmpSvg); }
+  const p = mk('path', { d }, tmpSvg), len = p.getTotalLength(), closed = /z\s*$/i.test(d.trim()), pts = [];
+  for (let i = 0; i < N; i++) { const q = p.getPointAtLength(len * i / (closed ? N : N - 1)); pts.push([q.x, q.y]); }
+  p.remove(); return { pts, closed };
+}
+function alignRing(ref, pts) {    // rotate (and maybe reverse) a closed ring so point i matches ref point i
+  const N = pts.length; let best = null, bestCost = Infinity;
+  for (const cand of [pts, pts.slice().reverse()]) for (let s = 0; s < N; s += 2) {
+    let c = 0; for (let i = 0; i < N; i += 4) { const a = ref[i], b = cand[(i + s) % N]; c += (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2; }
+    if (c < bestCost) { bestCost = c; best = [cand, s]; }
+  }
+  const [cand, s] = best; return cand.map((_, i) => cand[(i + s) % N]);
+}
+function buildMorph(L, keys, find) {
+  if (L.el.tagName.toLowerCase() !== 'path') { ERR.push(`morph: '${L.id}' must be a <path> (it is <${L.el.tagName}>)`); return null; }
+  const orig = L.el.getAttribute('d'), N = 200, shapes = [];
+  for (const k of keys) {
+    let d = k.d;
+    if (k.morph === '@self') d = orig;
+    else if (k.morph) { const r = find(k.morph); if (!r) { ERR.push(`morph target '${k.morph}' not found`); return null; }
+      d = r.getAttribute('d'); if (!d) { ERR.push(`morph target '${k.morph}' has no 'd' (use a <path>)`); return null; } }
+    shapes.push(samplePath(d, N));
+  }
+  for (let i = 1; i < shapes.length; i++) if (shapes[i].closed && shapes[i - 1].closed) shapes[i].pts = alignRing(shapes[i - 1].pts, shapes[i].pts);
+  return { ch: keys.map((k, i) => ({ t: k.t, v: i, f: easeFn(k.e) })), shapes };
+}
+function morphD(m, lt) {
+  const r = sample(m.ch, lt);
+  const toD = (pts, closed) => 'M' + pts.map(p => `${fx(p[0])} ${fx(p[1])}`).join('L') + (closed ? 'Z' : '');
+  if ('v' in r) { const s = m.shapes[r.v]; return toD(s.pts, s.closed); }
+  const A = m.shapes[r.a.v], B = m.shapes[r.b.v], e = r.e;
+  return toD(A.pts.map((p, i) => [lerp(p[0], B.pts[i][0], e), lerp(p[1], B.pts[i][1], e)]), A.closed && B.closed);
+}
+const PARTICLE_KINDS = {
+  rain:    { shape: 'line',   size: 18, speed: 900, dir: 1,  wind: 0.18, sway: 0,  color: 'rgba(220,230,255,.55)', width: 1.4 },
+  snow:    { shape: 'circle', size: 3.2, speed: 70, dir: 1,  wind: 0.15, sway: 18, color: '#ffffff' },
+  dust:    { shape: 'circle', size: 1.6, speed: 10, dir: 0,  wind: 0.5,  sway: 14, color: 'rgba(255,240,200,.75)', twinkle: true },
+  embers:  { shape: 'circle', size: 2.2, speed: 90, dir: -1, wind: 0.1,  sway: 12, color: '#ffb347', twinkle: true },
+  bubbles: { shape: 'ring',   size: 4.5, speed: 50, dir: -1, wind: 0,    sway: 6,  color: 'rgba(255,255,255,.7)' },
+};
+function buildParticles(g, lp, base) {
+  const K = Object.assign({}, PARTICLE_KINDS[lp.kind || 'snow'] || (ERR.push(`particles: unknown kind '${lp.kind}' (rain, snow, dust, embers, bubbles)`), PARTICLE_KINDS.snow));
+  for (const k of ['size', 'speed', 'wind', 'sway', 'color', 'width']) if (lp[k] != null) K[k] = lp[k];
+  const [ax, ay, aw, ah] = lp.area || base, n = lp.count ?? 120, seed = (lp.seed ?? 1) * 7919, parts = [];
+  for (let i = 0; i < n; i++) {
+    const r = j => hash(seed + i * 31 + j), z = 0.4 + 0.6 * r(1);           // z: depth (far = small, slow, faint)
+    const el = K.shape === 'line' ? mk('line', { stroke: K.color, 'stroke-width': (K.width || 1.4) * z, 'stroke-linecap': 'round' }, g)
+             : mk('circle', K.shape === 'ring' ? { fill: 'none', stroke: K.color, 'stroke-width': 1 } : { fill: K.color }, g);
+    parts.push({ el, x0: r(2), y0: r(3), z, sp: 0.7 + 0.6 * r(4), ph: r(5) * 6.283, per: 2.5 + 3 * r(6), tw: r(7) * 6.283 });
+  }
+  return { lp, K, parts, area: [ax, ay, aw, ah] };
+}
+function applyParticles(P, lt) {
+  const { lp, K, parts, area: [ax, ay, aw, ah] } = P, env = envelope(Object.assign({ ramp: 0.6 }, lp), lt);
+  const m = K.size * 4;
+  for (const p of parts) {
+    if (!env) { p.el.setAttribute('opacity', 0); continue; }
+    const v = K.speed * p.sp * p.z, tt = lt + 1000;               // +1000 s: field is already "full" at t=0
+    let y = K.dir ? ((p.y0 * (ah + 2 * m) + K.dir * v * tt) % (ah + 2 * m) + (ah + 2 * m)) % (ah + 2 * m) - m
+                  : p.y0 * ah + Math.sin(tt / p.per + p.ph) * K.sway;
+    let x = ((p.x0 * aw + K.wind * v * tt + (K.sway && K.dir ? Math.sin(2 * PI * tt / p.per + p.ph) * K.sway * p.z : 0)) % aw + aw) % aw;
+    if (!K.dir) x = ((p.x0 * aw + K.wind * 6 * tt * p.sp + Math.cos(tt / p.per + p.ph) * K.sway) % aw + aw) % aw;
+    x += ax; y += ay;
+    let a = (0.45 + 0.55 * p.z) * env;
+    if (K.twinkle) a *= 0.55 + 0.45 * Math.sin(lt * 3 * p.sp + p.tw);
+    p.el.setAttribute('opacity', fx(a));
+    if (K.shape === 'line') {
+      const L2 = K.size * p.z, dx = K.wind * L2, dy = L2;
+      p.el.setAttribute('x1', fx(x)); p.el.setAttribute('y1', fx(y)); p.el.setAttribute('x2', fx(x - dx)); p.el.setAttribute('y2', fx(y - dy));
+    } else { p.el.setAttribute('cx', fx(x)); p.el.setAttribute('cy', fx(y)); p.el.setAttribute('r', fx(K.size * p.z)); }
+  }
+}
+function buildLetters(el, lp) {
+  const g = mk('g', {}); el.parentNode.insertBefore(g, el.nextSibling);
+  for (const a of [...el.attributes]) if (!['id', 'x', 'y', 'dx', 'dy', 'text-anchor', 'opacity'].includes(a.name)) g.setAttribute(a.name, a.value);
+  const text = el.textContent, n = el.getNumberOfChars(), toks = [];
+  if (lp.by === 'word') { const re = /\S+/g; let m; while ((m = re.exec(text))) toks.push([m.index, m[0]]); }
+  else for (let i = 0; i < text.length; i++) if (text[i].trim()) toks.push([i, text[i]]);
+  const tl = el.transform && el.transform.baseVal.consolidate(), inv = tl ? tl.matrix.inverse() : null;
+  const items = toks.filter(([i]) => i < n).map(([i, s]) => {
+    let q = el.getStartPositionOfChar(i);
+    const e2 = mk('text', { x: fx(q.x), y: fx(q.y) }, g); e2.textContent = s;
+    let b; try { b = e2.getBBox(); } catch (x) { b = { x: q.x, y: q.y, width: 0, height: 0 }; }
+    return { e: e2, cx: b.x + b.width / 2, cy: b.y + b.height / 2 };
+  });
+  el.style.display = 'none';
+  return { lp, items, ease: easeFn(lp.ease || 'easeOutCubic') };
+}
+function applyLetters(Lt, lt) {
+  const { lp, items, ease } = Lt, from = lp.from || { y: 24, opacity: 0 }, to = lp.to || from;
+  const st = lp.stagger ?? 0.04, du = lp.duration ?? 0.5, t0 = lp.t0 ?? 0;
+  items.forEach((it, i) => {
+    let src = from, u = ease(Math.max(0, Math.min(1, (lt - t0 - i * st) / du)));   // u: 0 = from, 1 = rest
+    if (lp.t1 != null && lt > lp.t1) { src = to; u = 1 - ease(Math.max(0, Math.min(1, (lt - lp.t1 - i * st) / du))); }
+    const k = 1 - u, sc = lerp(src.scale ?? 1, 1, u);
+    it.e.setAttribute('opacity', fx(lerp(src.opacity ?? 1, 1, u)));
+    it.e.setAttribute('transform', `translate(${fx((src.x || 0) * k)} ${fx((src.y || 0) * k)}) translate(${fx(it.cx)} ${fx(it.cy)}) ` +
+      `rotate(${fx((src.rotate || 0) * k)}) scale(${fx(sc)}) translate(${fx(-it.cx)} ${fx(-it.cy)})`);
+  });
+}
+
 // ---------------- build scenes ----------------
 const stage = document.getElementById('stage');
 const scenes = S.scenes.map(sc => {
@@ -608,29 +778,49 @@ const scenes = S.scenes.map(sc => {
     const el = find(id);
     if (!el) { missing.add(id); return null; }
     return layers[id] = { id, el, orig: el.getAttribute('transform') || '', origOpacity: el.hasAttribute('opacity') ? +el.getAttribute('opacity') : 1,
-                          pivot: null, channels: {}, loops: [], parallax: null, geom: null };
+                          pivot: null, channels: {}, loops: [], parallax: null, geom: null, attrs: [] };
   };
   for (const [id, tr] of Object.entries(sc.tracks)) {
     const L = layer(id); if (!L) continue;
     L.pivot = resolvePivot(L.el, tr.pivot);
     for (const [prop, keys] of Object.entries(tr.channels)) L.channels[prop] = keys.map(k => ({ t: k.t, v: k.v, f: easeFn(k.e) }));
+    L.attrs = Object.entries(tr.attrs || {}).map(([name, keys]) => ({ name, color: typeof keys[0].v === 'string',
+      ch: keys.map(k => ({ t: k.t, v: typeof k.v === 'string' ? hexRgb(k.v) : k.v, f: easeFn(k.e) })) }));
+    L.mblur = tr.motionBlur || 0; L.stepFps = tr.stepFps || 0;
+    if (tr.morph && tr.morph.length) L.morph = buildMorph(L, tr.morph, find);
+    if (tr.path) { const r = find(tr.path); if (!r) missing.add(tr.path);
+      else if (!r.getTotalLength) ERR.push(`path '${tr.path}' is not a geometry element`);
+      else L.route = { el: r, len: r.getTotalLength(), auto: tr.autoRotate, off: tr.rotateOffset || 0 }; }
     if (L.channels.draw) {
       const sel = 'path,line,polyline,polygon,circle,ellipse,rect';
       const g = L.el.matches(sel) ? [L.el] : [...L.el.querySelectorAll(sel)];
-      L.geom = g.map(e => { let len = 0; try { len = e.getTotalLength(); } catch (x) {} return { e, len }; });
+      L.geom = g.map(e => { let len = 0; try { len = e.getTotalLength(); } catch (x) {}
+        const pl = parseFloat(e.getAttribute('pathLength')); if (pl > 0) len = pl;   // dash units follow pathLength
+        return { e, len }; });
     }
   }
   for (const [id, p] of Object.entries(sc.parallax)) { const L = layer(id); if (L) { L.parallax = +p; if (!L.pivot) L.pivot = resolvePivot(L.el, null); } }
-  const camLoops = [];
+  const camLoops = [], particles = [], letters = [];
   for (const lp of sc.loops) {
     if (!lp.type) { ERR.push(`loop without 'type': ${JSON.stringify(lp)}`); continue; }
     if (lp.layer === '@camera') { camLoops.push(lp); continue; }
     if (lp.type === 'talk') continue;
+    if (lp.type === 'particles') {
+      let g = find(lp.layer || '__particles');
+      if (!g) { g = mk('g', { id: sc.prefix + (lp.layer || '__particles'), 'pointer-events': 'none' });
+        const under = lp.under && find(lp.under); if (under) under.parentNode.insertBefore(g, under); else svg.appendChild(g); }
+      particles.push(buildParticles(g, lp, sc.base)); continue;
+    }
+    if (lp.type === 'letters') { const el = find(lp.layer); if (!el) { missing.add(lp.layer); continue; }
+      if (!el.getStartPositionOfChar) { ERR.push(`letters: '${lp.layer}' must be a <text> element`); continue; }
+      letters.push(buildLetters(el, lp)); continue; }
+    if (lp.type === 'boil') { const L = layer(lp.layer); if (L) L.boil = lp; continue; }
     const L = layer(lp.layer); if (!L) continue;
     if (!L.pivot) L.pivot = resolvePivot(L.el, null);
     if (lp.type === 'blink') { const b = bboxParent(L.el); lp._c = lp.pivot ? resolvePivot(L.el, lp.pivot) : [b.x + b.width / 2, b.y + b.height / 2]; }
     L.loops.push(lp);
   }
+  for (const L of Object.values(layers)) if (L.boil || L.channels.blur || L.mblur) buildFx(svg, L, (sc.prefix + L.id).replace(/[^\w-]/g, '_'));
   // switch groups: show exactly one child (replacement animation: mouths, hands, eyes...)
   const switches = [];
   const addSwitch = (gid, getShow) => {
@@ -664,7 +854,7 @@ const scenes = S.scenes.map(sc => {
   if (missing.size) ERR.push(`scene ${sc.index} (${sc.name}): id(s) not found in SVG: ${[...missing].join(', ')}. ` +
                              `Available ids: ${sc.ids.join(', ')}`);
   const cam = sc.cam.map(k => ({ t: k.t, v: k.v, f: easeFn(k.e) }));
-  return { sc, div, svg, layers: Object.values(layers), switches, lips: [...lipMap.values()], cam, camLoops,
+  return { sc, div, svg, layers: Object.values(layers), switches, lips: [...lipMap.values()], cam, camLoops, particles, letters,
            trEase: easeFn(sc.transition.ease), anims: [] };
 });
 // Pre-existing SMIL / CSS animations inside the SVGs are frozen and driven by our clock.
@@ -708,8 +898,11 @@ function applyScene(s, lt) {
   for (const lp of s.camLoops) { const o = loopValue(lp, lt); cam[0] += o.x || 0; cam[1] += o.y || 0; if (o.zoom) { cam[2] /= (1 + o.zoom); cam[3] /= (1 + o.zoom); } }
   if (s.cam.length || s.camLoops.length) s.svg.setAttribute('viewBox', `${fx(cam[0] - cam[2] / 2)} ${fx(cam[1] - cam[3] / 2)} ${fx(cam[2])} ${fx(cam[3])}`);
   const c0 = sc.cam0;
+  const layerT = L => { const f = L.stepFps || sc.stepFps; return f ? Math.floor(lt * f + 1e-6) / f : lt; };
+  const ltReal = lt;
   for (const L of s.layers) {
-    const st = { x: 0, y: 0, rotate: 0, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, opacity: null, draw: null };
+    lt = layerT(L);
+    const st = { x: 0, y: 0, rotate: 0, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, opacity: null, draw: null, blur: null, progress: 0 };
     for (const [p, ch] of Object.entries(L.channels)) st[p] = sampleNum(ch, lt);
     let blink = 1;
     for (const lp of L.loops) {
@@ -724,6 +917,15 @@ function applyScene(s, lt) {
       tr += `translate(${fx(cam[0])} ${fx(cam[1])}) scale(${fx(k)}) translate(${fx(-cpx)} ${fx(-cpy)}) `;
     }
     const [px, py] = L.pivot || [0, 0];
+    if (L.route) {                                       // motion path: pivot rides the route, optional auto-rotate
+      const R = L.route, u = Math.max(0, Math.min(1, st.progress)), par = L.el.parentNode;
+      let M = null; try { M = par.getCTM().inverse().multiply(R.el.getCTM()); } catch (e) {}
+      const at = v => { const q = R.el.getPointAtLength(R.len * v); return M ? [M.a * q.x + M.c * q.y + M.e, M.b * q.x + M.d * q.y + M.f] : [q.x, q.y]; };
+      const p0 = at(u);
+      tr += `translate(${fx(p0[0] - px)} ${fx(p0[1] - py)}) `;
+      if (R.auto) { const a = at(Math.max(0, u - .002)), b = at(Math.min(1, u + .002));
+        tr += `translate(${fx(px)} ${fx(py)}) rotate(${fx(Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / PI + R.off)}) translate(${fx(-px)} ${fx(-py)}) `; }
+    }
     if (st.x || st.y) tr += `translate(${fx(st.x)} ${fx(st.y)}) `;
     if (st.rotate || st.scaleX !== 1 || st.scaleY !== 1 || st.skewX || st.skewY) {
       tr += `translate(${fx(px)} ${fx(py)}) rotate(${fx(st.rotate)}) `;
@@ -734,10 +936,30 @@ function applyScene(s, lt) {
     tr += L.orig;
     if (tr.trim()) L.el.setAttribute('transform', tr.trim()); else L.el.removeAttribute('transform');
     if (st.opacity != null) L.el.setAttribute('opacity', fx(Math.max(0, Math.min(1, st.opacity * L.origOpacity))));
+    for (const A of L.attrs) {
+      const r = sample(A.ch, lt); let v;
+      if ('v' in r) v = r.v; else v = A.color ? r.a.v.map((c, i) => lerp(c, r.b.v[i], r.e)) : lerp(r.a.v, r.b.v, r.e);
+      L.el.setAttribute(A.name, A.color ? `rgb(${v.map(c => Math.round(c)).join(',')})` : fx(v));
+    }
+    if (L.morph) L.el.setAttribute('d', morphD(L.morph, lt));
+    if (L.blurFe) {
+      let bx = Math.max(0, st.blur || 0), by = bx;
+      if (L.mblur) {                                   // directional blur from per-frame velocity of x/y
+        const dt = 1 / S.fps, prev = p => L.channels[p] ? sampleNum(L.channels[p], lt - dt) : 0;
+        bx += Math.min(60, Math.abs(st.x - prev('x')) * L.mblur); by += Math.min(60, Math.abs(st.y - prev('y')) * L.mblur);
+      }
+      L.blurFe.setAttribute('stdDeviation', `${fx(bx)} ${fx(by)}`);
+    }
+    if (L.turb) { const b = L.boil, on = lt >= (b.t0 ?? -1e9) && lt <= (b.t1 ?? 1e9);
+      L.turb.setAttribute('seed', 1 + (Math.floor(lt * (b.fps ?? 12)) % 997) + (b.seed || 0));
+      L.disp.setAttribute('scale', on ? (b.scale ?? 2) : 0); }
     if (L.geom && st.draw != null) for (const g of L.geom) {
       g.e.style.strokeDasharray = `${g.len} ${g.len}`; g.e.style.strokeDashoffset = fx(g.len * (1 - Math.max(0, Math.min(1, st.draw))));
     }
   }
+  lt = ltReal;
+  for (const P of s.particles) applyParticles(P, lt);
+  for (const Lt of s.letters) applyLetters(Lt, lt);
   for (const sw of s.switches) { const show = sw.getShow(lt); for (const k of sw.kids) k.style.display = (k.id === sw.prefix + show) ? '' : 'none'; }
   for (const l of s.lips) {
     const on = l.iv.some(([a, b]) => lt >= a && lt < b);
@@ -788,7 +1010,7 @@ window.applyFrame = function (t) {
   for (let i = 0; i < n; i++) {
     const s = scenes[i], sc = s.sc;
     const active = t >= sc.start && (t < sc.end || (i === n - 1 && t <= sc.end + 1e-6) || (i === n - 1 && t >= sc.end));
-    s.div.style.opacity = ''; s.div.style.clipPath = ''; s.div.style.transform = '';
+    s.div.style.opacity = ''; s.div.style.clipPath = ''; s.div.style.transform = ''; s.div.style.filter = '';
     if (!active) { s.div.style.visibility = 'hidden'; continue; }
     s.div.style.visibility = 'visible';
     applyScene(s, t - sc.start);
@@ -802,6 +1024,10 @@ window.applyFrame = function (t) {
         case 'wipe-up': s.div.style.clipPath = `inset(${(1 - p) * 100}% 0 0 0)`; break;
         case 'wipe-down': s.div.style.clipPath = `inset(0 0 ${(1 - p) * 100}% 0)`; break;
         case 'iris': s.div.style.clipPath = `circle(${p * 71}% at 50% 50%)`; break;
+        case 'whip-left': case 'whip-right': {
+          const dir = tr.type === 'whip-left' ? 1 : -1, bl = Math.sin(PI * p) * 0.06 * W;
+          s.div.style.transform = `translateX(${dir * (1 - p) * 100}%)`; s.div.style.filter = `blur(${fx(bl)}px)`;
+          const o = scenes[i - 1].div; o.style.transform = `translateX(${-dir * p * 100}%)`; o.style.filter = `blur(${fx(bl)}px)`; break; }
         case 'slide-left': s.div.style.transform = `translateX(${(1 - p) * 100}%)`;
           scenes[i - 1].div.style.transform = `translateX(${-p * 100}%)`; break;
         case 'slide-right': s.div.style.transform = `translateX(${-(1 - p) * 100}%)`;
@@ -866,6 +1092,112 @@ def build_html(norm: dict) -> str:
     spec_json = json.dumps(page_spec, ensure_ascii=False).replace("</", "<\\/")
     return PAGE_HTML % {"W": W, "H": H, "BG": norm["background"], "SCENES": scenes_html,
                         "SPEC": spec_json, "JS": RUNTIME_JS}
+
+
+PLAYER_CSS = """<style>
+html,body{background:#111;height:100%%;display:flex;align-items:center;justify-content:center}
+#stage{transform-origin:center center;cursor:pointer;flex:none}
+#pl-bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:10px;align-items:center;padding:8px 14px;
+  background:rgba(0,0,0,.6);color:#eee;font:13px system-ui,sans-serif;z-index:99}
+#pl-bar button{background:none;border:0;color:#fff;font-size:18px;cursor:pointer;width:28px}
+#pl-seek{flex:1}
+#pl-big{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:72px;color:#fff;
+  text-shadow:0 2px 12px #000;pointer-events:none;z-index:98}
+</style>"""
+
+PLAYER_JS = r"""
+(() => {
+const S = window.__SPEC__, A = window.__AUDIO__ || [], stage = document.getElementById('stage');
+const [W, H] = S.size, D = S.duration;
+const bar = document.createElement('div'); bar.id = 'pl-bar';
+bar.innerHTML = '<button id="pl-play">▶</button><input id="pl-seek" type="range" min="0" step="0.01"><span id="pl-time"></span>';
+document.body.appendChild(bar);
+const big = document.createElement('div'); big.id = 'pl-big'; big.textContent = '▶'; document.body.appendChild(big);
+const btn = document.getElementById('pl-play'), seek = document.getElementById('pl-seek'), lab = document.getElementById('pl-time');
+seek.max = D;
+const fit = () => { const k = Math.min(innerWidth / W, (innerHeight - 44) / H); stage.style.transform = `scale(${k})`; };
+addEventListener('resize', fit); fit();
+const tracks = A.map(a => { const e = new Audio(a.src); e.preload = 'auto'; e.volume = Math.min(1, a.volume ?? 1); e.loop = !!a.loop; return { a, e, on: false }; });
+let playing = false, t0 = 0, tp = 0;
+const now = () => playing ? (performance.now() - t0) / 1000 : tp;
+const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function syncAudio(t, force) {
+  for (const T of tracks) {
+    const a = T.a, end = a.duration ? a.t + a.duration : Infinity, want = playing && t >= a.t && t < end;
+    if (want && (!T.on || force)) { try { T.e.currentTime = (a.from || 0) + (t - a.t); } catch (e) {} T.e.play().catch(() => {}); T.on = true; }
+    else if (!want && T.on) { T.e.pause(); T.on = false; }
+  }
+}
+function setPlaying(v) {
+  if (v === playing) return; const t = now(); playing = v;
+  if (v) { t0 = performance.now() - (t >= D ? 0 : t) * 1000; } else tp = t;
+  btn.textContent = playing ? '❚❚' : '▶'; big.style.display = playing ? 'none' : 'flex'; syncAudio(now(), true);
+}
+let tick = function () {
+  let t = now(); if (t >= D && playing) { setPlaying(false); tp = D; t = D; }
+  applyFrame(Math.min(t, D)); seek.value = t; lab.textContent = `${fmt(t)} / ${fmt(D)}`;
+  if (playing) syncAudio(t, false); requestAnimationFrame(() => tick());
+};
+stage.addEventListener('click', () => setPlaying(!playing)); btn.addEventListener('click', () => setPlaying(!playing));
+addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); setPlaying(!playing); } });
+seek.addEventListener('input', () => { const v = +seek.value; if (playing) t0 = performance.now() - v * 1000; else tp = v; syncAudio(v, true); });
+const P = window.__PLAYER__ || {};
+if (P.scroll || S.interactive) {                       // replace the timeline player with another driver
+  bar.style.display = 'none'; big.style.display = 'none'; playing = false;
+  tick = function () {};                               // stop the linear player loop
+}
+if (P.scroll) {                                        // scroll-driven: page scroll position = film time
+  document.documentElement.style.cssText = 'height:auto;overflow-y:auto'; document.body.style.cssText = `height:${Math.max(2, D * (P.pxPerSec || 300) / innerHeight + 1) * 100}vh;display:block;margin:0;background:#111;overflow:visible`;
+  stage.style.position = 'fixed'; stage.style.left = '50%'; stage.style.top = '50%';
+  const fit2 = () => { const k = Math.min(innerWidth / W, innerHeight / H); stage.style.transform = `translate(-50%,-50%) scale(${k})`; };
+  addEventListener('resize', fit2); fit2();
+  let target = 0, cur = 0;
+  const loop = () => { const max = document.documentElement.scrollHeight - innerHeight;
+    target = max > 0 ? scrollY / max * D : 0; cur += (target - cur) * 0.18;   // light smoothing, no overshoot
+    applyFrame(Math.max(0, Math.min(D, cur))); requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+} else if (S.interactive) {                            // state machine: idle loop / hover (hold, reverse) / click
+  const I = S.interactive, seg = n => I[n] && [+I[n][0], +I[n][1]];
+  const idle = seg('idle'), hover = seg('hover'), click = seg('click');
+  let state = 'idle', t = idle ? idle[0] : 0, last = performance.now(), over = false;
+  stage.addEventListener('mouseenter', () => { over = true; if (hover && state !== 'click') { if (state !== 'hover-out') t = hover[0]; state = 'hover-in'; } });
+  stage.addEventListener('mouseleave', () => { over = false; if (hover && (state === 'hover-in' || state === 'hover-hold')) state = 'hover-out'; });
+  stage.addEventListener('click', () => { if (click) { state = 'click'; t = click[0]; } });
+  const loop = now2 => { const dt = Math.min(0.1, (now2 - last) / 1000); last = now2;
+    if (state === 'idle' && idle) { t += dt; if (t > idle[1]) t = idle[0] + (t - idle[1]) % Math.max(1e-3, idle[1] - idle[0]); }
+    else if (state === 'hover-in') { t = Math.min(hover[1], t + dt); if (t >= hover[1]) state = 'hover-hold'; }
+    else if (state === 'hover-out') { t -= dt; if (t <= hover[0]) { state = 'idle'; t = idle ? idle[0] : 0; } }
+    else if (state === 'click') { t += dt; if (t >= click[1]) { if (over && hover) { state = 'hover-hold'; t = hover[1]; } else { state = 'idle'; t = idle ? idle[0] : 0; } } }
+    applyFrame(t); requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+} else requestAnimationFrame(tick);
+})();
+"""
+
+
+def export_html(norm: dict, out: Path, with_audio: bool = True, scroll: bool = False) -> None:
+    """Interactive single-file HTML player of the same film (same runtime). Audio is referenced relatively."""
+    import os
+    page = build_html(norm)
+    audio = []
+    if with_audio:
+        for a, is_music in [(c, False) for c in norm["clips"]] + ([(norm["music"], True)] if norm["music"] else []):
+            p = Path(a["path"])
+            try:
+                src = os.path.relpath(p, out.parent).replace("\\", "/")
+            except ValueError:  # different drive on Windows
+                src = p.as_uri()
+            audio.append({"src": src, "t": float(a.get("t", 0)), "volume": float(a.get("volume", 0.35 if is_music else 1)),
+                          "from": float(a.get("from", 0)), "duration": a.get("duration"),
+                          "loop": bool(a.get("loop", is_music))})
+    if scroll or norm.get("interactive"):
+        audio = []          # scroll/state-machine players are silent (audio can't follow scrubbing/reversal)
+    inject = (PLAYER_CSS.replace("%%", "%") + f"<script>window.__PLAYER__ = {{\"scroll\": {str(scroll).lower()}}};</script>" +
+              "<script>window.__AUDIO__ = " +
+              json.dumps(audio, ensure_ascii=False).replace("</", "<\\/") + ";</script><script>" + PLAYER_JS + "</script>")
+    page = page.replace("</body>", inject + "</body>")
+    out.write_text(page, encoding="utf-8")
+    print(f"[film] wrote {out} (interactive player; open in a browser{', audio next to it' if audio else ''})")
 
 
 # ----------------------------------------------------------------------------------------
@@ -1160,6 +1492,8 @@ def main(argv=None):
     ap.add_argument("--no-check", action="store_true", help="skip the black-frame check after encoding")
     ap.add_argument("--browser", choices=["auto", "chromium", "chrome", "msedge"], default="auto")
     ap.add_argument("--dump", action="store_true", help="print the normalized spec (no rendering)")
+    ap.add_argument("--html", action="store_true", help="export an interactive HTML player (out = .html) instead of MP4")
+    ap.add_argument("--scroll", action="store_true", help="with --html: page scroll drives the film (scroll-driven story)")
     ap.add_argument("--_segment", type=int, nargs=2, help=argparse.SUPPRESS)  # internal (workers)
     a = ap.parse_args(argv)
 
@@ -1168,6 +1502,17 @@ def main(argv=None):
         spec = json.loads(spec_path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as e:
         die(f"{spec_path.name}: invalid JSON: {e}")
+    if spec.get("bpm"):
+        spb, boff = 60.0 / float(spec["bpm"]), float(spec.get("beatOffset", 0))
+        scenes_raw = spec.pop("scenes", None)
+        spec = resolve_beats(spec, spb, boff)
+        if scenes_raw is not None:   # scene times are scene-local: beats count from the scene's own start
+            if boff:
+                warn("beatOffset is not applied inside scenes[] (their times are scene-local); give scene "
+                     "durations in beats and align the music with music.t / music.from instead")
+            spec["scenes"] = resolve_beats(scenes_raw, spb, 0.0, "scenes")
+    elif any(BEAT_RE.match(s) for s in re.findall(r'"(-?\d+(?:\.\d+)?b)"', json.dumps(spec))):
+        die('beat times like "8b" need a top-level "bpm"')
     if a._segment:  # worker child: stay quiet about spec warnings (the parent printed them)
         WARNINGS.clear()
         sys.stderr, _err = open(__import__("os").devnull, "w"), sys.stderr
@@ -1175,6 +1520,10 @@ def main(argv=None):
         sys.stderr = _err
     else:
         norm = normalize(spec, spec_path.parent)
+    if spec.get("bpm"):
+        print(f"[film] beat grid: {spec['bpm']} BPM = {60 / float(spec['bpm']):.3f} s/beat"
+              + ("" if (1440 / float(spec["bpm"])).is_integer() else
+                 f" (not frame-exact at 24 fps; frame-exact BPMs: 60, 72, 80, 90, 96, 120, 144)"), file=sys.stderr)
     for k in ("fps", "grain", "loudness"):
         if getattr(a, k) is not None:
             norm[k] = getattr(a, k)
@@ -1187,6 +1536,9 @@ def main(argv=None):
         for s in dump["scenes"]:
             s["svg"] = f"<{len(s['svg'])} chars>"
         print(json.dumps(dump, indent=1, ensure_ascii=False))
+        return
+    if a.html:
+        export_html(norm, out if out.suffix.lower() == ".html" else out.with_suffix(".html"), not a.no_audio, a.scroll)
         return
     if a._segment:
         encode_frames(norm, out, tuple(a._segment), a.scale, a.browser, a.frame_format, crf, False,

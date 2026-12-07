@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+<defs>
+  <linearGradient id="gok" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#0b1633"/><stop id="ufuk" offset="1" stop-color="#2a3d6b"/></linearGradient>
+  <radialGradient id="isik" cx="0.5" cy="0.5" r="0.5">
+    <stop offset="0" stop-color="#ffe9a8" stop-opacity=".9"/><stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/></radialGradient>
+  <linearGradient id="su" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2c55"/><stop offset="1" stop-color="#0d1630"/></linearGradient>
+  <path id="yildiz" d="M640,250 L652,282 L686,284 L660,305 L669,338 L640,319 L611,338 L620,305 L594,284 L628,282 Z"/>
+</defs>
+<rect width="1280" height="720" fill="url(#gok)"/>
+<circle id="ay" cx="1040" cy="150" r="54" fill="#f4ecd0"/>
+<g id="uzak-tepeler" fill="#22325e" stroke="#16224a" stroke-width="3">
+  <path d="M0,470 Q160,380 330,440 T700,420 T1050,430 T1280,410 L1280,520 L0,520 Z"/>
+</g>
+<rect y="500" width="1280" height="220" fill="url(#su)"/>
+<path id="rota" d="M-80,600 C200,540 420,650 640,590 S1060,530 1360,600" fill="none" stroke="#ffffff" stroke-opacity=".12" stroke-width="2" stroke-dasharray="6 10"/>
+<g id="kayik"><path d="M-46,-6 L46,-6 L30,14 L-30,14 Z" fill="#c8673a" stroke="#2b1a12" stroke-width="3"/>
+  <path d="M0,-6 L0,-60 L34,-14 Z" fill="#f1e6c8" stroke="#2b1a12" stroke-width="3"/></g>
+<circle id="fener-isigi" cx="640" cy="300" r="0" fill="url(#isik)"/>
+<path id="sekil" d="M640,240 A60,60 0 1 1 639.9,240 Z" fill="#ffd166" stroke="#2b1a12" stroke-width="4"/>
+<g id="on-dal" fill="#060a18"><path d="M0,0 L0,720 L60,720 Q90,520 40,380 Q120,300 70,160 Q140,80 120,0 Z"/>
+  <path d="M1280,0 L1280,260 Q1180,200 1150,120 Q1110,60 1140,0 Z"/></g>
+<text id="baslik" x="640" y="120" text-anchor="middle" font-family="Georgia, serif" font-size="64" fill="#fff3c4">Efekt Atlası</text>
+</svg>

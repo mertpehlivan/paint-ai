@@ -1,0 +1,39 @@
+{
+ "title": "Efekt Atlası — film.py yeni özellik vitrini",
+ "fps": 24, "size": [1280, 720], "fade": {"in": 0.4, "out": 0.8},
+ "scenes": [
+  {
+   "svg": "gece.svg", "duration": 9,
+   "camera": [{"t": 0, "view": [0, 0, 1280]}, {"t": 8.5, "view": [140, 60, 1000], "ease": "easeInOutSine"}],
+   "tracks": {
+    "kayik":       {"path": "rota", "autoRotate": true, "pivot": [0, 0], "keys": [{"t": 0, "progress": 0}, {"t": 9, "progress": 1, "ease": "linear"}]},
+    "sekil":       {"keys": [{"t": 1.5, "morph": "@self"}, {"t": 3, "morph": "yildiz", "ease": "easeInOutBack"}, {"t": 5, "hold": 0.6}, {"t": 6.5, "morph": "@self", "ease": "easeInOutCubic"}]},
+    "fener-isigi": {"keys": [{"t": 2.5, "attr": {"r": 0}}, {"t": 4, "attr": {"r": 220}, "ease": "easeOutCubic"}]},
+    "ufuk":        {"keys": [{"t": 0, "attr": {"stop-color": "#2a3d6b"}}, {"t": 8, "attr": {"stop-color": "#7a4a6b"}}]},
+    "on-dal":      {"keys": [{"t": 0, "blur": 0}, {"t": 4.5, "blur": 0}, {"t": 5.5, "blur": 6, "ease": "easeInOutSine"}]},
+    "uzak-tepeler":{"keys": [{"t": 0, "blur": 3}, {"t": 4.5, "blur": 3}, {"t": 5.5, "blur": 0, "ease": "easeInOutSine"}]}
+   },
+   "loops": [
+    {"type": "letters", "layer": "baslik", "t0": 0.6, "stagger": 0.06, "duration": 0.6, "from": {"y": 40, "opacity": 0, "scale": 0.5, "rotate": -12}, "ease": "easeOutBack", "t1": 7.6},
+    {"type": "particles", "layer": "kar", "under": "on-dal", "kind": "snow", "count": 140, "seed": 3},
+    {"type": "boil", "layer": "uzak-tepeler", "scale": 2.5, "freq": 0.025, "fps": 10},
+    {"type": "oscillate", "layer": "ay", "prop": "y", "amp": 4, "period": 5.3}
+   ]
+  },
+  {
+   "svg": "ates.svg", "duration": 6, "transition": {"type": "whip-left", "duration": 0.35},
+   "tracks": {
+    "top": {"motionBlur": 0.35, "stepFps": 12, "pivot": "origin", "keys": [
+      {"t": 0, "x": 120, "y": 300}, {"t": 0.9, "x": 420, "y": 520, "ease": "easeInQuad"},
+      {"t": 1.0, "scale": [1.25, 0.8]}, {"t": 1.1, "scale": 1},
+      {"t": 1.8, "x": 760, "y": 260, "ease": "easeOutQuad"}, {"t": 2.7, "x": 1100, "y": 520, "ease": "easeInQuad"},
+      {"t": 2.8, "scale": [1.25, 0.8]}, {"t": 2.9, "scale": 1}, {"t": 3.4, "x": 1180, "y": 470, "ease": "easeOutQuad"}]}
+   },
+   "loops": [
+    {"type": "particles", "layer": "kivilcim", "kind": "embers", "count": 70, "area": [520, 300, 240, 300], "seed": 5},
+    {"type": "boil", "layer": "ates", "scale": 6, "freq": 0.04, "fps": 12},
+    {"type": "letters", "layer": "alt", "t0": 3.6, "by": "word", "stagger": 0.15, "duration": 0.5, "from": {"y": 20, "opacity": 0}}
+   ]
+  }
+ ]
+}

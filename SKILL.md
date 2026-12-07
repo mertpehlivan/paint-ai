@@ -69,10 +69,26 @@ Bu dosyaları sıfırdan yazma, iskeleti doldur.
 
 **1. Brief ve araştırma.** Şunları netleştir: kim, ne yapıyor, nerede, ne zaman, hangi duygu, hangi üslup, hangi format (dikey 4:5 veya 3:4 poster, yatay 16:9 film karesi, kare). Tarihî veya kültürel konuda web'de araştır ve **3–6 somut görsel detayı** kaynağıyla birlikte `scene.py` başındaki "Araştırma notları" bölümüne yaz (filmde `TREATMENT.md` ve `FACTS.md`). Örnek: "yeniçeri: beyaz keçe börk, arkaya sarkan yatırma, lacivert dolama, sarı çizme". Hassas konularda (savaş, zorla toplama) belgesel ve ölçülü ol: yüceltme ve karikatür yok, her tarafın insanlığını göster.
 
+**1b. Sahne planı (koddan önce).** Claude çizerken göremez. Bu yüzden ilk `<svg>` satırından önce `scene.py` başına kısa bir plan yaz:
+```
+tuval: 1200×1600   ışık: sol üstten (vektör -0.6, 0.8)   palet: OL #2b1a12, ...
+odak: sultan (x 600, y 900)  — 1/3 noktaları: (400,533) (800,533) (400,1067) (800,1067)
+katmanlar (arkadan öne): gok → uzak → orta → figurler-arka → odak → figurler-on → isik-fx → doku → cerceve
+kutular: sur (80,480,1040,420) · sultan+at (380,640,520,520) · mehter (100,1260,1000,260)
+```
+Kutular üst üste binmesi istenmeyen nesneleri baştan ayırır; teğetler daha planda yakalanır. 1/3 ve altın oran noktaları = genişlik/yükseklik × (1/3, 2/3) ve × (0.382, 0.618).
+
+**Koordinat mimarisi.**
+- Her nesneyi kendi `(0,0)` noktası etrafında çiz (figürde ayak ortası, uzuvda eklem) ve sahneye `<g transform="translate(x,y) scale(s)">` ile yerleştir (`svgkit.gopen`). Mutlak koordinatlarla çizilen göz, ağız ve kol, figür taşınınca kayar ("koordinat kayması").
+- Tekrar eden öğeleri (bulut, ağaç, pencere, yıldız) bir kez `<defs>` içinde tanımla, `<use href="#id" transform=...>` ile çoğalt. Rengi değişecekse içeride `fill="currentColor"` kullan ve `<use>` üstünde `color` ver.
+- Basit şekil için temel öğeyi (`circle`, `rect`, `polygon`) kullan. Organik kenarlarda az düğümlü `C`/`S` eğrileri yaz; simetrik şekli yarısını çizip `scale(-1,1)` ile aynalayarak kur.
+
 **2. Kompozisyon.**
 - Tek odak olsun. Odağı 1/3 çizgilerine, diyagonale ya da (minyatür, ikon gibi üsluplarda) merkez simetriye yerleştir.
 - Okuma yolu: odak → ikincil figürler → arka plan. Bakışlar, jestler ve çizgiler odağı göstersin.
 - Üç düzlem kur: ön (en yüksek kontrast), orta (anlatı), arka (en düşük kontrast ve doygunluk).
+- Atmosferik perspektif: uzak düzlemin rengini gök rengine %40–60, orta düzleminkini %15–25 karıştır; uzak düzlemde kontur ya inceltilsin ya da hiç olmasın.
+- Göz yönlendirme: yollar, mimari kenarlar, ışık huzmeleri ve bakışlar odağa aksın. Yalnızlık ve ölçek için negatif alan kadrajın en az %60'ı olsun. Derinlik için ön plana koyu bir çerçeve silueti ekle (kapı, dal, pencere; kenarın %15–25'i).
 - Oranlar: yetişkin 7–7.5 baş, kahraman 8, çocuk 5–6 baş. Önce hareket çizgisini ve iskeleti çiz, sonra hacmi.
 - Teğet yasak: el, silah veya kontur başka bir figürün yüzüne ya da başka bir kontura değmesin. Ya açıkça örtüşsün ya da en az 12 px boşluk bırakılsın.
 
@@ -80,7 +96,7 @@ Bu dosyaları sıfırdan yazma, iskeleti doldur.
 - Önce 3 değerli planı kur (koyu / orta / açık). Bir değer alanın en az %40'ını kaplasın; dağınık eşit dağılım bulanık okunur.
 - Odak, resmin en yüksek değer kontrastında dursun.
 - Paleti 5–8 ana renkle sınırla ve üreticinin başında sabit olarak tanımla. Doygun bir vurgu rengini tek bir anlama ayır (ör. kırmızı = çocuklar).
-- Tek bir ışık yönü seç; bütün gölgeler ona uysun. Sıcak ışığın gölgesi soğuk olur, soğuk ışığınki sıcak. Gölgesiz üsluplar (minyatür, flat) bunun istisnasıdır.
+- Tek bir ışık yönü seç ve planda vektör olarak yaz; bütün gölgeler ve `linearGradient` yönleri (x1,y1 → x2,y2 ışıktan uzağa) ona uysun. Karakteri koyu fondan ayırmak için ışığın ters tarafına ince açık bir kontur ışığı (rim) koy. Sıcak ışığın gölgesi soğuk olur, soğuk ışığınki sıcak. Gölgesiz üsluplar (minyatür, flat) bunun istisnasıdır.
 
 **4. Katman sırası.** SVG'de sonra yazılan üstte görünür.
 1. Gök ve zemin
@@ -98,11 +114,15 @@ Hareket edecek her parçayı `<g id="...">` ile adlandır. Pivotu (omuz, boyun) 
 
 **6. Üslup.** Üslubu seç, `docs/cizim-turleri.md` içinde o üslubun kartını oku (`^## B` başlıklarında Grep yap, tüm dosyayı okuma). Kartta palet, kontur, gölge, kompozisyon ve SVG tarifi var. Üslup kilidi: bir işte üslubu karıştırma. Gerçekçi bir yüzü düz vektör bir gövdeye koymak "şablon" görünür.
 
-**7. Render → eleştir → düzelt.**
+**7. Tara → render et → eleştir → düzelt.**
 ```
+python SKILL_DIR/scripts/svglint.py scene.svg
 python SKILL_DIR/scripts/render.py scene.svg scene.png --check
 ```
-`scene.png` ve `scene.check.png` dosyalarını Read ile aç. Check sayfası renk, gri ton, 3 değer ve 200 px küçük resmi yan yana gösterir, ayrıca değer dağılımını yazar.
+`svglint` göze bakmadan önce yapısal hataları bulur: yinelenen veya olmayan id'ler, NaN koordinatlar, kopuk parçalar (kafadan taşan göz, gövdeden ayrılan kol), id'li gruplar arasındaki teğet adayları, kadraj dışına taşan katmanlar, kenarı kesilen filtre bölgeleri ve yanlış çizim sırası. Hataları düzelt; uyarıları render'da `--crop` ile kontrol et.
+`scene.png` ve `scene.check.png` dosyalarını Read ile aç. Check sayfası renk, gri ton, 3 değer, kısık göz (bulanık gri: siluet ve değer kümeleri okunuyor mu?) ve 200 px küçük resmi yan yana gösterir, ayrıca değer dağılımını yazar. `svglint` metin kontrastını da ölçer (WCAG AA: normal metin 4.5:1, büyük metin 3:1).
+Teslimden önce son kapı: `python SKILL_DIR/scripts/qa.py scene.svg --focus x,y,w,h` lint + check + odak sonucunu ✔/!/✖ listesi olarak verir. ✖ kalırsa teslim etme. Kontrast yetmezse metne `paint-order="stroke"` ile koyu kontur ya da arkasına yarı saydam perde gradyanı ekle.
+Tur başına en büyük 1–3 sorunu düzelt (önem sırası: okunurluk → değer → kompozisyon → anatomi/katman → ayrıntı). Aynı sorun iki tur sürerse yaklaşımı değiştir (yeniden çiz, kadrajı değiştir). Render alınamadıysa bunu kullanıcıya açıkça söyle; görmeden "düzelttim" deme.
 - `--focus x,y,w,h` (SVG birimi) odağın yerel kontrastını resmin 3×3 ızgarasıyla karşılaştırır. Odaktan daha kontrastlı bir bölge varsa uyarır.
 - `--crop x,y,w,h` bölgeyi ayrı bir dosyaya büyütür. Yakına bakmak için bunu kullan; `--scale 2` tek başına yetmez, çünkü Read büyük resmi küçülterek gösterir. Birden çok bölge için `--crop` tekrarlanabilir.
 
@@ -123,6 +143,14 @@ Ayrıntı için `--scale 2 --crop ...` ile yakına bak. Teğetleri yüzlerin, el
 ### 3B. FİLM-2D: yönetmen gibi çalış
 
 Sinema dilinin tam rehberi `docs/yonetmenlik.md`, `film.py` spec alanlarının tamamı `docs/film-yapimi.md` §4'te.
+
+**Motor seçimi.**
+- Ana çıktı her zaman MP4 olsun: `film.py` her kareyi deterministik bir JS zaman çizelgesiyle (`applyFrame(t)`) hesaplar. Bu yöntem sese kare hassasiyetinde bağlıdır ve her süreye uyar.
+- SVG içine elle yazılmış SMIL (`<animate>`, `<animateMotion>`) ve CSS `@keyframes` de filmin saatiyle sürülür. Küçük ve kendi kendine yeten döngüler için uygundur.
+- Kullanıcı "tarayıcıda oynasın" veya "web sitesine koyacağım" derse `--html` ile etkileşimli oynatıcı ver.
+- Tek başına animasyonlu bir `.svg` dosyası istenirse (ikon, logo, döngü) yalnız SMIL kullan: dış JS ve CSS gerektirmez.
+- GSAP gibi harici kütüphaneler kullanma. Zaman çizelgesi zaten var, harici kütüphane bağımlılık ve lisans yükü getirir.
+- Dönme merkezi tuzağı: SVG'de varsayılan dönme merkezi tuvalin `(0,0)` noktasıdır. `film.py` pivotu kendisi hesaplar (`pivot`, `data-pivot`, grup orijini). Bu yüzden CSS `transform-origin` yazma; parçayı pivotu `(0,0)`'a gelecek şekilde çiz.
 
 **Akış**
 1. **Tretman** (`TREATMENT.md`, çizimden önce). İçinde şunlar olsun:
@@ -175,6 +203,8 @@ Sinema dilinin tam rehberi `docs/yonetmenlik.md`, `film.py` spec alanlarının t
 *Tempo.*
 - Ortalama çekim süresi: anlatı 3–5 sn, dram veya belgesel 5–10 sn, dövüş anları 0.6–1.5 sn. Filmde en az bir hızlanma ve bir nefes anı olsun. Tepki çekimleri, tepki verilen aksiyonun 1.5–2 katı uzun olsun.
 - Geçişlerin %80–90'ı kesme olsun. Çapraz geçişin uzunluğu geçen zamanı söyler: 0.6 sn kısa bir zaman, 2–3 sn uzun bir zaman demektir. Fade yalnız bölüm sonlarında kullanılsın.
+- **Mikro dramaturji** (5–60 sn'lik filmler de hikâyedir): kurulum %20–25 → dönüş %50 → ödül %25–30. Dönüş tek bir değişimdir (bir şey kırılır, biri gelir, ışık döner); ödül son 1–2 sn'de tutulur. 10 sn altında diyalog yerine tek bir görsel değişim kullan.
+- **Tempo ızgarası**: spec'e `"bpm": 96` (müzik varsa `beatOffset` ile ilk vuruşa hizala) koy ve zamanları vuruşla yaz (`"t": "8b"`, `"hold": "2b"`). Hareketler müzik olmasa da görünmez bir ritme oturur; ana olaylar 4'lü grupların başına (1b, 5b, 9b...) düşsün.
 - Müziğe kesme: vuruş süresi = 60/BPM. Büyük değişiklikleri güçlü vuruşa veya cümle sınırına koy; kesmeyi vuruştan 0–2 kare önce yap. 24 fps'te vuruşların tam kareye düşmesi için 1440'ı bölen bir BPM iste (60, 72, 80, 90, 96, 120, 144).
 - Art arda üç çekim aynı sürede olmasın; süreleri ±%30 değiştir.
 - Önemli bir replikten ya da açığa çıkıştan sonra **1–2 sn tutma** yap: kamera ve figür dursun, yalnız nefes ve göz kırpma devam etsin.
@@ -186,6 +216,20 @@ Sinema dilinin tam rehberi `docs/yonetmenlik.md`, `film.py` spec alanlarının t
 - Anlatıcı ekranda görünen duyguyu söylemez. "Anne çok üzgündü" demek yerine annenin eli çocuğun yakasında kalır ve kamera ele push-in yapar.
 - Anlatım görüntünün veremeyeceğini taşır: tarih, isim, bağlam, iç ses.
 - Duyguyu beden diliyle (omuz, baş eğimi, el), mekân ayrıntısıyla, ışıkla ve sesle taşı.
+
+*Efektler* (spec alanları `docs/film-yapimi.md` §4, tarifler `docs/svg-teknikleri.md`):
+- Şekil dönüşümü ve match cut: `morph`/`d` key'leri (nokta sayısı eşleşmesi gerekmez). Match cut için A planını bir şekille bitir, B planını aynı ekran konumunda ve aynı boyutta benzer bir şekille aç (0.2–0.4 sn crossfade) ya da şekli kesme boyunca morph et.
+- Yörünge: track `path` + `progress` + `autoRotate` (kayık, kuş, ok, harita rotası).
+- Rack focus: ön plan `blur` 0 → 6, arka plan 3 → 0, 0.6–1.2 sn. Işık taraması, maske açılışı, gradyan rengi: `attr`.
+- Atmosfer: `particles` (yağmur, kar, toz, kıvılcım, kabarcık), çizgi titreşimi `boil` (fps 8–12, scale 1.5–3). Ağır filtreleri küçük gruplara ver.
+- Hızlı hareket: `motionBlur` 0.2–0.6 (smear). Plan değiştirme: `whip-left/right` 0.25–0.45 sn.
+- El çizimi hissi: `stepFps: 12` (kısıtlı animasyon). Kamera ve altyazı akıcı kalır.
+- Kinetik yazı: `letters` (harf/kelime stagger 0.03–0.08 sn).
+- Döngüler kendini belli etmesin: art arda çalışan döngülere asal benzeri farklı periyotlar ver (3.7 / 5.3 / 7.1 sn), hepsine 4 sn verme.
+- Ağırlık: ağır nesne yavaş ivmelenir ve sert durur, inişte 0.2–0.4 sn `shake` (`@camera`); hafif nesne hızlı tepki verir, süzülür ve `easeOutBack` ile aşar.
+- Filtre çakışması: `blur`/`boil`/`motionBlur` alan katmanın kendi `filter`'ı yerini kaybeder. Glow, gooey, kâğıt, gölge filtrelerini bir üst `<g>`'ye koy. Glow/blur filtresine açık bölge ver (`x=-30% y=-30% width=160% height=160%`); varsayılan bölge kenarı keser.
+- Aynı özniteliği hem SVG içi SMIL hem track sürmesin: SMIL iç grupta, track dış grupta olsun.
+- Önemli her eylemden sonra 0.3–0.8 sn tut (hold); tutuşta nefes döngüsü çalışsın ki kare donmuş görünmesin.
 
 *Oyunculuk ve animasyon.*
 - Dönüş sırası göz → baş (+0.1 sn) → gövde (+0.25 sn). Her karar anına elle bir göz kırpma ekle.
@@ -275,6 +319,9 @@ Her kuralın nedeni yanında. Neden önemli olduklarını bil; kör kural olarak
 **RESİM teslimi**
 - `scene.png` (gerekirse `--scale 2`), `scene.svg`, üretici `scene.py` (araştırma notları başında), `CREDITS.md` (yalnız dış varlık kullandıysan).
 - Kullanıcıya PNG'yi göster.
+- Web sitesine, uygulamaya ya da sunuma gömülecekse `svgexport.py scene.svg scene.web.svg --title "..."` ile ayrıca yayın sürümü ver: id'ler dosya adıyla ön eklenir (aynı sayfadaki iki SVG'nin gradyanları çakışmaz), `role="img"` + `<title>`/`<desc>` eklenir, ondalıklar 1 basamağa iner. Süs görseli ise `--decorative`. Animasyonlu SVG'de `--reduced-motion`. Kök `<svg>`'ye `lang="tr"` ver (büyük İ/ı doğru çıksın). `<text>` içindeki bilgiyi başlık/açıklamaya da yaz.
+- Web animasyonu (WCAG 2.2.2): 5 sn'den uzun süren döngüye duraklatma yolu ver ya da toplamı ≤5 sn yapıp ödül pozunda dondur (`fill="freeze"`). Saniyede 3'ten fazla flaş yapma. `prefers-reduced-motion` CSS'i durdurur, SMIL'i durdurmaz: SMIL'i `begin="indefinite"` ile yaz ya da sayfada `pauseAnimations()` + `setCurrentTime(ödül)` kullan.
+- Yayın SVG'sinde font güvenliği: SVG `<img>` olarak gömülünce dış font (Google Fonts) yüklenmez. Sistem font yığını kullan ve sonuna jenerik aile yaz (`Georgia, 'Times New Roman', serif`). Logo ya da başlık gibi biçimi kesin olması gereken metni path'e çevir. Çizgi kalınlığı ölçekle değişmemesi gereken ikon ve diyagramlarda `vector-effect="non-scaling-stroke"` kullan. Önemli öğeleri kenarlardan %5 içeride tut (güvenli alan): `preserveAspectRatio="xMidYMid slice"` kenarları kırpabilir.
 
 **FİLM teslim paketi** (proje klasöründe)
 | Dosya | İçerik |
@@ -282,6 +329,7 @@ Her kuralın nedeni yanında. Neden önemli olduklarını bil; kör kural olarak
 | `film.mp4` | H.264, kullanıcının istediği süre ve en-boy oranı |
 | `poster.png` | Filmin en güçlü karesi veya ayrı poster |
 | `film.srt` | Altyazı (diyalog varsa) |
+| `film.html` | İsteğe bağlı etkileşimli oynatıcı: `film.py spec.json film.html --html` (aynı motor, ses dosyaları yanında). Web sayfasında kaydırmayla oynasın: `--scroll`. Düğme/ikon gibi fare ile tepki versin: spec'e `interactive: {idle, hover, click}` aralıkları; üç bölümün sınır pozları aynı nötr poz olsun ki geçişte sıçrama olmasın |
 | `TREATMENT.md`, `SHOTLIST.md` | Tasarım kararları |
 | `CREDITS.md` | Her ses, model ve müzik + lisans + kaynak |
 | `FACTS.md` | Gerçeğe dayalı filmde iddia → kaynak listesi |
@@ -303,20 +351,26 @@ Her kuralın nedeni yanında. Neden önemli olduklarını bil; kör kural olarak
 | `scripts/doctor.py` | Ortam ve anahtar kontrolü |
 | `scripts/new_project.py` | Proje iskeleti (`assets/templates/`) |
 | `scripts/render.py` | SVG → PNG; `--check` öz-eleştiri sayfası, `--focus` odak kontrastı, `--crop` yakın bakış |
+| `scripts/svglint.py` | Yapısal SVG taraması: id, NaN, kopuk parça, teğet, kadraj, filtre bölgesi, çizim sırası |
+| `scripts/qa.py` | Teslim öncesi tek komut kalite listesi: resim (lint + check + odak) ya da film (lint + spec + çalışma zamanı + MP4 süresi + LUFS) |
+| `scripts/svgexport.py` | Yayın SVG'si: id izolasyonu, erişilebilirlik, ondalık bütçesi, font ve SMIL uyarıları |
 | `scripts/svgkit.py` | SVG yardımcıları: konturlu uzuv, pivot, sünger kaya, bitki, bulut, doku, çerçeve, kartuş |
-| `scripts/film.py` | SVG + spec → MP4 (`--preview`, `--strip`, `--still`, `--workers`) |
+| `scripts/film.py` | SVG + spec → MP4 (`--preview`, `--strip`, `--still`, `--workers`); `--html` oynatıcı, `--scroll` |
 | `scripts/film3d.py` | GLB + spec3d → MP4 (three.js, `--list-clips`) |
 | `scripts/voice.py` | ElevenLabs: `quota`, `voices`, `tts`, `sfx`, `music`, `--dry-run` |
 | `scripts/sounds.py` | Açık lisanslı ses arama, indirme, CREDITS |
 | `scripts/meshy.py` | Meshy 3D: karakter, rig, animasyon (kredi kapılı) |
-| `docs/cizim-turleri.md` | Temeller (A), 32 üslup kartı (B), SVG zanaatı (C) |
+| `docs/cizim-turleri.md` | Temeller (A), 35 üslup kartı (B), SVG zanaatı (C) |
 | `docs/yonetmenlik.md` | Sinema dili: çekim, kamera, ışık-renk, tempo, kurgu, ses |
+| `docs/svg-teknikleri.md` | SVG çizim ve animasyon teknikleri, LLM SVG hataları, filtre efektleri, motor seçimi |
+| `docs/uretim-ve-qa.md` | Mikro dramaturji ve BPM ızgarası, web'e teslim (namespacing, a11y, font, kontrast), etkileşimli oynatıcı, QA döngüsü |
 | `docs/film-yapimi.md` | `film.py` spec referansı, animasyon ilkeleri, sorun giderme |
 | `docs/elevenlabs.md` | Ses kurulumu, modeller, `dialog.json`, dudak senkronu |
 | `docs/ses-kutuphaneleri.md` | Açık ses ve müzik platformları, lisanslar |
 | `docs/meshy-3d.md` | Meshy API, 3D hattı, `film3d.py` referansı |
 | `docs/lemo-opuscar-notlari.md` | Film iş akışı için alınan dersler |
 | `examples/devsirme/` | Uçtan uca örnek: minyatür → 2D film |
+| `examples/efektler/` | Yeni efektlerin vitrini: morph, yörünge, rack focus, kar, boil, harf animasyonu, whip, smear, 12 fps |
 | `examples/hero-dance/` | Ücretsiz CC0 model ile 3D dans filmi |
 | `assets/prompts/skill-gelistirme.md` | Bu skill'in sonraki sürümünü geliştirme yöntemi |
 | `evals/` | Test senaryoları |

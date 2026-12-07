@@ -3,7 +3,7 @@
 Bu belge, SVG kodunu elle yazıp PNG'ye render ederek resim yapan bir yapay zekâ (Claude) için hazırlanmış ana başvuru kaynağıdır. Üç bölümden oluşur:
 
 - **A. Temeller** — her resimde geçerli olan kompozisyon, değer, renk, perspektif, figür, ışık, kenar, doku ve hikâye kuralları. Hepsi "SVG'de bunu nasıl yaparım" sorusuna bağlanmıştır.
-- **B. Üslup Kataloğu** — 32 üslubun kökeni, görsel imzası, paleti (hex), çizgi/gölge yaklaşımı, kompozisyon alışkanlıkları ve SVG'de yeniden üretim teknikleri.
+- **B. Üslup Kataloğu** — 35 üslubun kökeni, görsel imzası, paleti (hex), çizgi/gölge yaklaşımı, kompozisyon alışkanlıkları ve SVG'de yeniden üretim teknikleri.
 - **C. SVG Zanaati** — katman düzeni, `<symbol>`/`<use>`, Python ile prosedürel üretim, Bézier yumuşatma, kontur hilesi, clip-path gölgeleme, kâğıt/grenli dokular ve render sonrası öz-eleştiri listesi.
 
 Belgede verilen hex kodları, tarihî pigmentlerin ve tipik örneklerin **yaklaşık** dijital karşılıklarıdır; birebir müze ölçümü değildir. Oranlar ve "kurallar" ise başlangıç noktasıdır: önce kuralı uygula, sonra bilinçli olarak boz.
@@ -55,6 +55,9 @@ Belgede verilen hex kodları, tarihî pigmentlerin ve tipik örneklerin **yakla�
   - [B30. Siluet ve gölge oyunu (Karagöz)](#b30-siluet-ve-gölge-oyunu-karagöz)
   - [B31. Retro afiş / propaganda afişi](#b31-retro-afiş--propaganda-afişi)
   - [B32. Vaporwave / synthwave](#b32-vaporwave--synthwave)
+  - [B33. Katmanlı editoryal flat (gradyanlı açıklayıcı illüstrasyon)](#b33-katmanlı-editoryal-flat-gradyanlı-açıklayıcı-illüstrasyon)
+  - [B34. Monoline çizgi sanatı ve blueprint](#b34-monoline-çizgi-sanatı-ve-blueprint)
+  - [B35. Risograph / halftone grenli retro baskı](#b35-risograph--halftone-grenli-retro-baskı)
 - [BÖLÜM C — SVG ZANAATİ](#bölüm-c--svg-zanaati)
   - [C1. Katman düzeni](#c1-katman-düzeni)
   - [C2. Yeniden kullanım: `<symbol>`, `<use>`, `<pattern>`](#c2-yeniden-kullanım-symbol-use-pattern)
@@ -844,6 +847,20 @@ def box(x, y, z, w, d, h, top, left, right):
 ```
   - **Çizim sırası (painter's algorithm):** Kutuları `x + y + z` toplamına göre küçükten büyüğe sırala (arkadan öne).
   - 2:1 piksel görünümü için `S = 0.5, C = 1.0` kullan (`atan(0.5)` ≈ 26.565°).
+  - **Yüz dönüşümleri (gerçek 30° izometri, birim uzunluk korunur)** — A4'teki matrislerin okunur yazımı; içine düz çizilmiş her şey (`rect`, pencere, `<text>`) o yüze yatar:
+```xml
+<g transform="translate(cx,cy) scale(1.22474 0.70711) rotate(45)"> ... üst yüz ... </g>   <!-- = matrix(0.866 0.5 -0.866 0.5 0 0) -->
+<g transform="translate(x,y) skewY(30) scale(0.86603 1)"> ... sol yüz ... </g>          <!-- = matrix(0.866 0.5 0 1 0 0) -->
+<g transform="translate(x,y) skewY(-30) scale(0.86603 1)"> ... sağ yüz ... </g>         <!-- = matrix(0.866 -0.5 0 1 0 0) -->
+```
+    Yüzdeki yazı/levha: `<text>`'i ilgili yüz grubunun içine düz yaz; tabela, pencere ve logo kendiliğinden perspektife girer.
+  - **İzometrik ızgara deseni** (birim u = 40): yatay adım `2·u·cos30 = 69.28`, dikey adım `2·u·sin30 = 40`:
+```xml
+<pattern id="izo" width="69.28" height="40" patternUnits="userSpaceOnUse">
+  <path d="M0,20 L34.64,0 L69.28,20 L34.64,40 Z" fill="none" stroke="#c9dbe8" stroke-width="0.8"/></pattern>
+```
+  - **Düşen gölge:** nesnenin taban çokgenini ışık yönünde (ör. dünya `+x`) kaydırılmış izometrik paralelkenar olarak çiz; `fill` zeminin %15 koyusu, sert kenar (üslupta blur yok).
+  - **Filmde izometrik hareket:** dünya eksenleri boyunca d birim ilerleme ekranda şöyle yazılır (`iso()` ile aynı eksenler): dünya `+x` → track `x: +0.866·d, y: +0.5·d`; dünya `+y` → `x: −0.866·d, y: +0.5·d`; yukarı `+z` → `y: −d`. Hareket eden nesnenin çizim sırası (x+y+z) değişiyorsa ön/arka geçişi için `switches` ile iki kopya (arkada/önde) arasında geçiş yap. Kamera izometride zoom yerine pan sever; paralaks kullanma (izometri sonsuz uzaklıktan bakar, tüm katmanlar `1`).
 
 ## B20. Piksel art
 
@@ -1055,6 +1072,15 @@ def tesserae_along(path_pts, offset_steps, size=9, gap=1.5, color_fn=None):
 ```
   - Her katman ayrı `<g filter="url(#kagitGolge)">`. Yırtık kenar: yola küçük displacement (`feDisplacementMap scale="4"` yüksek frekans). Kâğıt lifi: C7 dokusu her katmana çok düşük opaklıkla, `clipPath` ile.
   - Eric Carle tarzı boyalı kâğıt: önce şekil içine B8 fırça darbeleri, sonra şekille kırp.
+  - **`feDropShadow` ile katmanlı kesik kâğıt (shadow box):** tek primitifli, daha kısa filtre. Derinlik arttıkça gölge büyür; her katman `k` (0 = en arka) için ayrı filtre üret:
+```python
+def paper_shadow(k):
+    return (f'<filter id="kg{k}" x="-15%" y="-15%" width="140%" height="140%" color-interpolation-filters="sRGB">'
+            f'<feDropShadow dx="{1+0.8*k:.1f}" dy="{2+1.6*k:.1f}" stdDeviation="{1.5+1.2*k:.1f}" '
+            f'flood-color="#2a1d14" flood-opacity="{0.22+0.03*k:.2f}"/></filter>')
+```
+    Varsayılanlar (1920 genişlik): en arka katman `dy 2, stdDeviation 1.5`, en ön `dy 8–10, stdDeviation 6–7`; gölge rengi saf siyah değil, kâğıdın koyu kahvesi/laciverti; opaklık 0.2–0.4. `color-interpolation-filters="sRGB"` ver (varsayılan linearRGB gölgeyi beklenenden açık gösterir). Ofset yönü tek ışık vektöründen gelir (svg-teknikleri §19.2).
+  - **Filmde:** katmanlara paralaks (`0.2, 0.45, 0.7, 1, 1.25`) ve yavaş pan; "pop-up kitap" açılışı için katmanlar arkadan öne 0.12 sn kademeyle `y: +60 → 0`, `easeOutBack`. Gölge filtresi bulunan katmana `blur` verme (film.py filtreyi değiştirir); gölgeyi dış `<g>`'ye, hareketi iç `<g>`'ye koy. Kâğıt "stop-motion" hissi için `stepFps: 12`.
 
 ## B28. Çocuk kitabı illüstrasyonu
 
@@ -1177,6 +1203,114 @@ def synth_grid(W, H, horizon, vp_x, n_lines=24, n_rows=14):
 ```
   - Izgara zemini önce koyu gradyanla doldur, ızgarayı ufukta `mask` ile şeffaflaştır.
   - VHS: tüm sahneyi kırmızı ve camgöbeği kanallara ayırıp (`feColorMatrix` ile iki kopya) ±3 px yatay kaydır; üstüne 3 px aralıklı yarı saydam siyah yatay çizgiler `<pattern>`.
+
+## B33. Katmanlı editoryal flat (gradyanlı açıklayıcı illüstrasyon)
+
+- **Köken:** 2010'larda bilim iletişimi videoları, dergi kapakları, infografikler ve uygulama tanıtımlarında gelişen açıklayıcı (explainer) illüstrasyon dili. B18'deki düz flat tasarımın üzerine **ışık** ekler: şekil içi yumuşak gradyanlar, yumuşak gölgeler, ışıyan kaynaklar ve atmosferle derinleşen katmanlar. Belirli bir stüdyonun ya da markanın taklidi değil, genel bir üslup ailesidir; karakterleri ve paleti her projede yeniden tasarla.
+- **Görsel imza:** Kontur yok; geometrik, yuvarlatılmış şekiller; her şeklin içinde ışık yönüne uyan **iki tonlu ince gradyan** (aydınlık uç ile karanlık uç arasında %8–15 değer farkı); ışık tarafında ince açık kenar (highlight), karşı tarafta şekle kırpılmış koyu yüz; temas noktalarında bulanık, düşük opaklıklı gölge; ışık kaynakları (yıldız, lamba, ekran, hücre çekirdeği) yumuşak hale ile parlar; koyu, doygun bir zemin (gece mavisi, mor) üzerinde canlı vurgu renkleri; 3–5 derinlik katmanı, uzaklaştıkça zemin rengine karışır; küçük dekoratif parçacıklar (yıldız, toz, kabarcık); basit yüzlü, sevimli, yuvarlak karakterler.
+- **Palet:** zemin koyu `#0e1638`, zemin orta `#1b2a5c`, uzak plan `#2d3f7c`, turkuaz `#2ec4b6`, mercan `#ff6b6b`, altın `#ffc857`, leylak `#9b7fe6`, ışık/beyazımsı `#f4f1ff`. Her renk için gradyanın açık ucu = renk `mix(beyaz, %12)`, koyu ucu = renk `mix(zemin koyu, %15)`.
+- **Çizgi:** Yok; ayrışma tamamen değer ve renk farkıyla. Gerekirse yalnızca ışık tarafında 1.5–3 px açık "kenar ışığı".
+- **Gölgeleme:** Yumuşak ama kontrollü: (1) şekil gradyanı (key), (2) ışığın karşı tarafında şekle `clipPath` ile kırpılmış %10–20 koyu yüz (form gölgesi), (3) temasta `feGaussianBlur` 4–8 px, opaklık 0.2–0.3 elips (AO), (4) parlayan nesnelerde hale. Saf siyah gölge yok; gölgeler zeminin koyu mavisine/morluğuna kayar.
+- **Kompozisyon:** Merkezde büyük ölçekli tek özne (gezegen, hücre, makine, karakter), arkada atmosferle solan 3–5 katman; geniş koyu negatif alan; çapraz bir ışık yönü (sol-üst ya da sağ-üst); bilgi grafiği öğeleri (oklar, etiket balonları) sahneye entegre, aynı paletle.
+- **SVG'de:**
+  - Işık vektörünü tek yerden hesapla ve bütün gradyanları ondan üret (`docs/svg-teknikleri.md` §19.2 `lit_gradient`). Gradyanları `<defs>` içinde renk başına bir kez tanımla.
+```xml
+<linearGradient id="g-mercan" x1="0.2" y1="0.1" x2="0.8" y2="0.9">
+  <stop offset="0" stop-color="#ff8585"/><stop offset="1" stop-color="#e2565c"/></linearGradient>
+<filter id="yumusak-golge" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB">
+  <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#0b1030" flood-opacity="0.35"/></filter>
+<clipPath id="kp-govde"><circle r="120"/></clipPath>
+<g transform="translate(960,560)" filter="url(#yumusak-golge)">
+  <circle r="120" fill="url(#g-mercan)"/>
+  <circle r="120" cx="40" cy="45" fill="#b8434c" opacity="0.35" clip-path="url(#kp-govde)"/>  <!-- form gölgesi -->
+  <path d="M-95,-60 A120,120 0 0 1 20,-118" fill="none" stroke="#ffd0c8" stroke-width="5"
+        stroke-linecap="round" opacity="0.8"/>                                                  <!-- kenar ışığı -->
+</g>
+```
+  - Uzak katmanların rengini `plane(renk, derinlik, zemin)` ile üret (svg-teknikleri §19.1; burada "gök" yerine zemin koyusu).
+  - Işıyan nesne: filtresiz radyal hale + `mix-blend-mode: screen` (svg-teknikleri §15.2).
+  - Dekoratif yıldız/toz: `<use>` ile 3 boyutta, opaklık 0.3–0.9; filmde `particles` (`dust`).
+  - **Filmde:** paralaks katmanları (0.2 / 0.5 / 0.8 / 1 / 1.3), yavaş itme, `oscillate` ile süzülen nesneler (3.7 / 5.3 / 7.1 sn periyot), bilgi öğeleri için `draw` + `letters`. `boil` ve `stepFps` bu üsluba uymaz (temiz dijital his bozulur).
+  - Kaçın: her şekle ayrı `feDropShadow` (yavaş ve çamurlu); yalnızca ana öznelere ve ön plana ver.
+
+## B34. Monoline çizgi sanatı ve blueprint
+
+- **Köken:** Teknik resim ve mimari çizim geleneği; 1842'de John Herschel'in bulduğu siyanotip sürecinden doğan **blueprint** (Prusya mavisi zemin üzerinde beyaz çizgiler), 20. yy mühendislik paftaları; yüzyıl ortası çizgi illüstrasyonu; bugünün tek kalınlıklı (monoline) ikon setleri, çizgi karakterleri ve tek çizgi (one-line) çizimleri.
+- **Görsel imza (monoline):** Her yerde **aynı kontur kalınlığı**; yuvarlak uç ve birleşimler; dolgu yok ya da tek düz vurgu rengi; kesintisiz, akıcı yollar; az detay, bol boşluk; bazen tek kesintisiz çizgiyle bütün figür.
+- **Görsel imza (blueprint):** Koyu mavi zemin, açık mavi-beyaz çizgiler; ince ızgara; ölçü çizgileri (oklu, sayılı); gizli kenarlar kesikli, eksen çizgileri uzun-kısa kesikli; yapı çizgileri soluk; ön/yan/üst görünüş ya da patlatılmış (exploded) görünüş; sağ altta antet (başlık kutusu); teknik yazı karakteri; siyanotip lekesi ve kâğıt dokusu.
+- **Palet (blueprint):** zemin `#123c69`, zemin koyu (kenar) `#0b2a4a`, ana çizgi `#e8f1ff`, ikincil çizgi `#a9c8ec`, ızgara `#3a6ea5` (opaklık 0.35–0.5), vurgu (not, ölçü) `#ffd166`. **Monoline:** mürekkep `#1f2430`, kâğıt `#f7f3ea`, tek vurgu `#e76f51` ya da `#2a9d8f`.
+- **Çizgi:** 1000 birimlik tuvalde üç kademeli hiyerarşi: dış kontur 2.5, detay 1.5, yapı/ızgara/ölçü 0.75. Gizli kenar `stroke-dasharray="6 4"`, eksen `"14 3 2 3"`. Monoline'da tek kalınlık (2–3), `stroke-linecap="round" stroke-linejoin="round"`.
+- **Gölgeleme:** Yok. Kesit yüzeyleri 45° tarama (`<pattern>` ile ince paralel çizgiler); monoline'da gölge yerine tek vurgu rengiyle düz alan ya da nokta tarama.
+- **Kompozisyon:** Blueprint: ortografik görünüşler ızgaraya hizalı, aralarında hizalama (projeksiyon) çizgileri; ölçüler nesnenin dışında; geniş kenar boşluğu ve çerçeve; antet sağ altta. Monoline: tek özne merkezde ya da üçler noktasında, %40+ boş alan.
+- **SVG'de:**
+```xml
+<defs>
+  <pattern id="izgara" width="20" height="20" patternUnits="userSpaceOnUse">
+    <path d="M20,0 L0,0 L0,20" fill="none" stroke="#3a6ea5" stroke-width="0.5" opacity="0.5"/></pattern>
+  <pattern id="izgara-buyuk" width="100" height="100" patternUnits="userSpaceOnUse">
+    <rect width="100" height="100" fill="url(#izgara)"/>
+    <path d="M100,0 L0,0 L0,100" fill="none" stroke="#3a6ea5" stroke-width="1" opacity="0.7"/></pattern>
+  <marker id="ok" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7"
+          orient="auto-start-reverse"><path d="M0,1 L10,5 L0,9" fill="none" stroke="#ffd166" stroke-width="1.5"/></marker>
+  <pattern id="kesit" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+    <line x1="0" y1="0" x2="0" y2="8" stroke="#a9c8ec" stroke-width="0.75"/></pattern>
+</defs>
+<rect width="1000" height="700" fill="#123c69"/>
+<rect width="1000" height="700" fill="url(#izgara-buyuk)"/>
+<g fill="none" stroke="#e8f1ff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <rect id="parca-dis" x="300" y="250" width="400" height="200" rx="8"/>
+  <circle id="parca-delik" cx="500" cy="350" r="60" stroke-width="1.5"/>
+  <line x1="420" y1="350" x2="580" y2="350" stroke-width="0.75" stroke-dasharray="14 3 2 3"/>
+</g>
+<g id="olcu" stroke="#ffd166" stroke-width="0.75" fill="#ffd166"
+   font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="14">
+  <line x1="300" y1="490" x2="700" y2="490" marker-start="url(#ok)" marker-end="url(#ok)"/>
+  <text x="500" y="482" text-anchor="middle" stroke="none">400</text>
+</g>
+```
+  - Ölçeklenen gruplarda çizgi kalınlığını sabit tutmak için `vector-effect="non-scaling-stroke"`.
+  - Siyanotip dokusu: düşük frekanslı `feTurbulence` (0.004–0.01) + `feDiffuseLighting` ile zemine düzensiz leke, opaklık 0.15; kenarlara koyu vinyet.
+  - Tek çizgi (one-line) figür: Python'da Catmull-Rom ile tek kapalı olmayan uzun yol; düğüm sayısı az (C4).
+  - **Filmde:** bu üslubun doğal hareketi `draw`'dur: önce ızgara (opaklık), sonra dış konturlar (`draw` 1–1.5 sn), sonra detaylar ve ölçüler 0.1–0.2 sn kademeyle, en son yazılar (`letters`, `by: "word"`). Kamera: yavaş pan ve ölçü noktalarına punch-in. Patlatılmış görünüş için parçalar `x/y` track'iyle eksen boyunca ayrılır (`easeInOutCubic`, 0.8 sn). `boil` (scale 1–1.5) yalnızca el çizimi eskiz varyantında.
+  - Kaçın: dolgulu şekiller (blueprint'te her şey çizgidir), çok fazla kalınlık kademesi, düz siyah zemin.
+
+## B35. Risograph / halftone grenli retro baskı
+
+- **Köken:** Japon Riso Kagaku firmasının 1980'lerde geliştirdiği dijital şablon (stencil) çoğaltıcısı; her renk ayrı bir tamburla, soya bazlı **spot mürekkeplerle** basılır. 2010'larda fanzin, bağımsız yayıncılık ve sanat baskısı stüdyolarının sevdiği bir estetiğe dönüştü. Ofset baskıdaki halftone raster, serigrafi ve fotokopi kültürüyle akrabadır.
+- **Görsel imza:** 2–3 parlak spot renk (floresan pembe, mavi, sarı en tipik), üst üste bindikleri yerde **çarpımsal (multiply) karışım** ile üçüncü renkler; tonlar gradyanla değil **nokta rasteri ya da gren yoğunluğuyla**; renk katmanları arasında 1–3 px **kayıklık** (misregistration); düzensiz mürekkep kapsaması, beneklenme, kâğıdın beyazının içinden görünmesi; düz, kalın şekiller ve iri yazı.
+- **Palet (mürekkep yaklaşık değerleri, birebir ölçüm değildir):** floresan pembe `#ff48b0`, mavi `#0078bf`, sarı `#ffe800`, turkuaz `#00838a`, turuncu `#ff6c2f`, siyah `#1a1a1a`; kâğıt `#f5f0e6`. Bir işte en fazla 3 mürekkep seç (ör. pembe + mavi → binişimde mor-lacivert).
+- **Çizgi:** Yok ya da mürekkep renginde; her çizgi de bir mürekkep katmanına aittir.
+- **Gölgeleme:** Halftone: nokta yarıçapı tonla büyür (açık ton küçük nokta). Gren: yoğunluk tonla artar. Yumuşak gradyan yasak; gradyan gerekiyorsa noktaya çevrilir.
+- **Kompozisyon:** Poster/fanzin kapağı; büyük düz şekiller ve yarı saydam üst üste binmeler; iri, sıkışık yazı; kâğıt kenarında beyaz pay (riso tam kenara basmaz, 3–5 mm boşluk).
+- **SVG'de:**
+  - Her mürekkep bir grup; gruplar `mix-blend-mode: multiply` ile basılır, her biri ±1–3 px kaydırılır:
+```xml
+<defs>
+  <filter id="riso-a" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" seed="3" result="n"/>
+    <feColorMatrix in="n" type="matrix" result="benek"
+                   values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -3 0 0 0 2.5"/>   <!-- R yüksekse delik -->
+    <feComposite in="SourceGraphic" in2="benek" operator="in"/>
+  </filter>
+  <filter id="riso-b" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" seed="11" result="n"/>
+    <feColorMatrix in="n" type="matrix" result="benek"
+                   values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -3 0 0 0 2.5"/>
+    <feComposite in="SourceGraphic" in2="benek" operator="in"/>
+  </filter>
+</defs>
+<rect width="1200" height="1600" fill="#f5f0e6"/>
+<g id="murekkep-mavi" filter="url(#riso-a)" style="mix-blend-mode:multiply" fill="#0078bf">
+  <circle cx="520" cy="700" r="300"/></g>
+<g id="murekkep-pembe" filter="url(#riso-b)" style="mix-blend-mode:multiply" fill="#ff48b0"
+   transform="translate(2.5,-1.5)">
+  <circle cx="720" cy="820" r="260"/></g>
+```
+  - Halftone tonlar: `docs/svg-teknikleri.md` §17.2'deki `halftone()` ile; her mürekkebe farklı raster açısı (15° / 45° / 75°). Düz ton için tek `<pattern>` (B15).
+  - Tüm sahneye ayrıca ince kâğıt greni (C7, opaklık 0.06) ve kenarda hafif mürekkep birikmesi (kenara yakın koyulaşma).
+  - Kayıklığı abartma: 1920 genişlikte 2–5 px; daha fazlası hata gibi durur.
+  - **Filmde:** "basılmış flipbook" hissi için `stepFps: 8–12`; mürekkep katmanlarına kare başı değişen küçük kayıklık: her katmana farklı asal periyotlu `oscillate` (`x`, amp 0.8–1.5, period 0.7 / 1.1) ve `stepFps` ile kesikli titreşim; `"grain": 4–6`. `blur` kullanma (baskı asla bulanık değildir).
+  - Kaçın: yumuşak gradyan, gölge filtresi, 3'ten fazla mürekkep, kayıklığın bütün katmanlarda aynı yönde olması.
 
 ---
 
@@ -1550,6 +1684,15 @@ Her render'dan sonra PNG'ye gerçekten bak ve bu listeyi sırayla uygula. En bü
 - https://daily.bandcamp.com/features/vaporwave-iconography-column
 - https://filmora.wondershare.com/video-creative-tips/cyberpunk-color-palette.html
 - https://colorswall.com/palette/559596
+
+- https://en.wikipedia.org/wiki/Blueprint
+- https://en.wikipedia.org/wiki/Cyanotype
+- https://en.wikipedia.org/wiki/Technical_drawing
+- https://en.wikipedia.org/wiki/Risograph
+- https://en.wikipedia.org/wiki/Halftone
+- https://developer.mozilla.org/en-US/web/svg/element/fedropshadow
+- https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Element/marker
+- https://frontendmasters.com/blog/grainy-gradients/
 
 **SVG teknikleri**
 - https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Element/feTurbulence

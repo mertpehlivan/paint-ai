@@ -4,7 +4,7 @@ Usage: python render.py input.svg [output.png] [--scale 1.0] [--check] [--focus 
 Width/height come from the SVG's width/height attributes or its viewBox.
 
 --check  ölçülebilir öz-eleştiri sayfası (<çıktı>.check.png, Pillow gerekir):
-         [renk | gri ton | 3 değer (koyu/orta/açık) | 200 px küçük resim] yan yana
+         [renk | gri ton | 3 değer (koyu/orta/açık) | kısık göz (bulanık kütle) | 200 px] yan yana
          ve koyu/orta/açık alan yüzdeleri. Odak gri tonda ve küçük resimde de okunmalı.
 --focus  odak bölgesi (SVG birimi). --check ile birlikte: odağın yerel kontrastını resmin 3×3
          ızgarasındaki diğer hücrelerle karşılaştırır; odak en kontrastlı bölge değilse uyarır.
@@ -124,7 +124,7 @@ def local_contrast(gray, b):
 def check_sheet(png, focus=None):
     """Renk / gri / 3 değer / küçük resim yan yana + değer dağılımı."""
     try:
-        from PIL import Image, ImageDraw, ImageFont, ImageOps
+        from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
     except ImportError:
         print("--check için Pillow gerekli: pip install pillow")
         return
@@ -135,10 +135,11 @@ def check_sheet(png, focus=None):
     gray = ImageOps.grayscale(col)
     lut = [0 if v < 85 else (128 if v < 170 else 255) for v in range(256)]
     three = gray.point(lut)
+    squint = gray.filter(ImageFilter.GaussianBlur(max(2, W * 0.018)))   # kısık göz testi: ayrıntı gider, kütle kalır
     tw = 200
     thumb = im.resize((tw, round(im.height * tw / im.width)), Image.LANCZOS)
     pad = 16
-    sheet = Image.new("RGB", (W * 3 + tw + pad * 5, H + pad * 2 + 22), "#2b2b2b")
+    sheet = Image.new("RGB", (W * 4 + tw + pad * 6, H + pad * 2 + 22), "#2b2b2b")
     x = pad
     d = ImageDraw.Draw(sheet)
     font = None
@@ -149,7 +150,7 @@ def check_sheet(png, focus=None):
         except OSError:
             pass
     for label, tile in (("renk", col), ("gri ton", gray.convert("RGB")),
-                        ("3 değer", three.convert("RGB")), ("200 px", thumb)):
+                        ("3 değer", three.convert("RGB")), ("kısık göz", squint.convert("RGB")), ("200 px", thumb)):
         sheet.paste(tile, (x, pad + 22))
         d.text((x, pad), label if font else label.encode("ascii", "ignore").decode(), fill="#ddd", font=font)
         x += tile.width + pad
