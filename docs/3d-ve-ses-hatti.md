@@ -502,7 +502,7 @@ Preston Blair / Disney geleneğinden gelen ve Rhubarb Lip Sync'in "Preston Blair
 
 ### 8.3 3D'de
 
-Model içinde `lipsync` (v4): `{"alignment": "ses/l01.json", "t": 1.5, "preset": "arkit"}` (ARKit adları: `jawOpen`, `mouthFunnel`, `mouthPucker`...), `"preset": "oculus"` (`viseme_aa`, `viseme_PP`...), kendi eşlemen `"morphs": {"A": {"Surprised": 1}, "O": {...}}` (preset'in üstüne yazar; eksik viseme'ler 2D setteki gibi geri düşer) ya da morph yoksa çene/kafa kemiği: `{"alignment": ..., "jaw": "Jaw", "jawAxis": "x", "jawDeg": 18}` (açıklık A 1, O 0.75, E 0.55, I 0.35, MBP 0). Zamanlama 2D ile aynıdır (ikişer kare, öncelik, 1 kare önden); şekiller arası ~60 ms karışır ve klibin pozunun üstüne eklenir. Modelde hiçbir morph adı yoksa hata, modeldeki morph adlarını listeler. Meshy rig'i yüz kemiği ya da viseme blendshape'i içermez ([meshy-3d.md §5.7](meshy-3d.md#57-elevenlabs-sesi-ve-lip-sync-sınırları)); Meshy karakterinde konuşmayı geniş/orta planda jest klipleriyle taşı ya da yüzü 2D `overlaySvg` katmanında viseme ile çiz. Morph target'lı model (Ready Player Me, VRoid, ARKit yüz) varsa `--list-clips` "morph targets: yes" yazar. Başlangıç eşlemesi (film3d preset'leri buna yakındır):
+Model içinde `lipsync` (v4): `{"alignment": "ses/l01.json", "t": 1.5, "preset": "arkit"}` (ARKit adları: `jawOpen`, `mouthFunnel`, `mouthPucker`...), `"preset": "oculus"` (`viseme_aa`, `viseme_PP`...), kendi eşlemen `"morphs": {"A": {"Surprised": 1}, "O": {...}}` (preset'in üstüne yazar; eksik viseme'ler 2D setteki gibi geri düşer) ya da morph yoksa çene/kafa kemiği: `{"alignment": ..., "jaw": "Jaw", "jawAxis": "x", "jawDeg": 18}` (açıklık A 1, O 0.75, E 0.55, I 0.35, MBP 0). Zamanlama 2D ile aynıdır (ikişer kare, öncelik, 1 kare önden); şekiller arası ~60 ms karışır ve klibin pozunun üstüne eklenir. Modelde hiçbir morph adı yoksa hata, modeldeki morph adlarını listeler. Morph adları esnek eşlenir: büyük/küçük harf, `mouthSmileLeft` = `mouthSmile_L` = `mouthSmileL`, `blendShape1.jawOpen` gibi önekler. KTX2/Basis sıkıştırmalı dokular (ARKit yüz taramaları) yüklenir. Gerçek ARKit yüzüyle (three.js `facecap.glb`) denendi: `examples/film3d-demo/spec3d-arkit.json`. Kendi eşlemende M/B/P için `mouthClose` kullanma: ARKit'te o şekil yalnız `jawOpen` ile birlikte geçerlidir, çene kapalıyken dudakları şişirir; `mouthPress` + az `mouthRoll` kullan. Meshy rig'i yüz kemiği ya da viseme blendshape'i içermez ([meshy-3d.md §5.7](meshy-3d.md#57-elevenlabs-sesi-ve-lip-sync-sınırları)); Meshy karakterinde konuşmayı geniş/orta planda jest klipleriyle taşı ya da yüzü 2D `overlaySvg` katmanında viseme ile çiz. Morph target'lı model (Ready Player Me, VRoid, ARKit yüz) varsa `--list-clips` "morph targets: yes" yazar. Başlangıç eşlemesi (film3d preset'leri buna yakındır):
 
 | film.py viseme | ARKit blendshape (ağırlık) | Oculus/OVR viseme |
 |---|---|---|
@@ -511,7 +511,7 @@ Model içinde `lipsync` (v4): `{"alignment": "ses/l01.json", "t": 1.5, "preset":
 | I | `jawOpen` 0,15 + `mouthSmileLeft/Right` 0,4 | `viseme_I` |
 | O | `jawOpen` 0,4 + `mouthFunnel` 0,6 | `viseme_O` |
 | U / WQ | `jawOpen` 0,15 + `mouthPucker` 0,8 | `viseme_U` |
-| MBP | `mouthClose` 0,8 + `mouthPressLeft/Right` 0,3 | `viseme_PP` |
+| MBP | `mouthPressLeft/Right` 0,6 + `mouthRollUpper/Lower` 0,2 (`mouthClose` yalnız `jawOpen` ile) | `viseme_PP` |
 | FV | `mouthRollLower` 0,5 + `mouthUpperUpLeft/Right` 0,3 | `viseme_FF` |
 | L | `jawOpen` 0,3 (dil şekli yok) | `viseme_nn` |
 | etc | `jawOpen` 0,1–0,2 | `viseme_DD`, `viseme_SS`, `viseme_kk`, `viseme_CH` |

@@ -1,0 +1,74 @@
+{
+ "comment": "3D dudak senkronu: ARKit 52 blendshape'li yüz (three.js örnek modeli facecap.glb, render sırasında threejs.org'dan yüklenir; yayımlamadan önce modelin lisansını kontrol et). Ses ve hizalama film-demo örneğinden. Ağız ARKit preset'iyle sürülür; göz klipleri modelin kendi animasyonu.",
+ "fps": 24,
+ "duration": 3.4,
+ "size": [
+  720,
+  720
+ ],
+ "environment": "studio",
+ "ground": false,
+ "audio": [
+  {
+   "file": "../film-demo/line1.mp3",
+   "t": 0.5
+  }
+ ],
+ "subtitles": [
+  {
+   "from": "../film-demo/line1.json",
+   "t": 0.5
+  }
+ ],
+ "models": [
+  {
+   "id": "yuz",
+   "file": "https://threejs.org/examples/models/gltf/facecap.glb",
+   "clips": [
+    {
+     "name": "grp_eyeLeft|Take 001|BaseLayer",
+     "t0": 0,
+     "t1": 3.4
+    },
+    {
+     "name": "grp_eyeRight|Take 001|BaseLayer",
+     "t0": 0,
+     "t1": 3.4
+    }
+   ],
+   "lipsync": {
+    "alignment": "../film-demo/line1.json",
+    "t": 0.5,
+    "preset": "arkit"
+   }
+  }
+ ],
+ "camera": {
+  "comment": "shot ölçekleri tam boy özneye göredir; yalnız kafa olan modelde 'full' kafanın tamamını verir, yakınlaşma açık konumla",
+  "lens": 85,
+  "keys": [
+   {
+    "t": 0,
+    "shot": "full"
+   },
+   {
+    "t": 0.6,
+    "shot": "full"
+   },
+   {
+    "t": 3.4,
+    "position": [
+     0,
+     -0.3,
+     4.4
+    ],
+    "target": [
+     0,
+     -0.3,
+     0
+    ],
+    "ease": "easeInOutSine"
+   }
+  ]
+ }
+}

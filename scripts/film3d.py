@@ -267,7 +267,8 @@ LIP_PRESETS = {
               "E": {"jawOpen": 0.35, "mouthSmileLeft": 0.3, "mouthSmileRight": 0.3},
               "I": {"jawOpen": 0.2, "mouthSmileLeft": 0.45, "mouthSmileRight": 0.45},
               "O": {"jawOpen": 0.45, "mouthFunnel": 0.6}, "U": {"jawOpen": 0.2, "mouthPucker": 0.8},
-              "MBP": {"mouthClose": 0.6, "mouthPressLeft": 0.4, "mouthPressRight": 0.4},
+              # mouthClose is only valid together with jawOpen (ARKit): alone it balloons the lips
+              "MBP": {"mouthPressLeft": 0.6, "mouthPressRight": 0.6, "mouthRollUpper": 0.2, "mouthRollLower": 0.2},
               "FV": {"jawOpen": 0.1, "mouthRollLower": 0.6}, "L": {"jawOpen": 0.3},
               "WQ": {"jawOpen": 0.1, "mouthPucker": 0.9}, "etc": {"jawOpen": 0.25}, "rest": {}},
     "oculus": {"A": {"viseme_aa": 1}, "E": {"viseme_E": 1}, "I": {"viseme_I": 1}, "O": {"viseme_O": 1},
@@ -711,6 +712,11 @@ async function main() {
   const loader = new GLTFLoader();
   const draco = new DRACOLoader(); draco.setDecoderPath(T.dracoPath);
   loader.setDRACOLoader(draco); loader.setMeshoptDecoder(MeshoptDecoder);
+  try {                                   // KTX2 / Basis textures (KHR_texture_basisu, e.g. ARKit face scans)
+    const { KTX2Loader } = await import('three/addons/loaders/KTX2Loader.js');
+    const ktx2 = new KTX2Loader().setTranscoderPath(T.threeBase + 'examples/jsm/libs/basis/').detectSupport(renderer);
+    loader.setKTX2Loader(ktx2);
+  } catch (e) { console.warn('KTX2Loader unavailable: ' + e.message); }
   const cache = new Map();
   const load = m => {
     if (!cache.has(m.url)) cache.set(m.url, loader.loadAsync(m.url).catch(e => fail(`model '${m.id}': could not load ${m.file}: ${(e && e.message) || e}`)));
@@ -808,9 +814,12 @@ async function main() {
         o.sign = L.jaw.axis.startsWith('-') ? -1 : 1;
       } else {
         const names = new Set(); for (const v of Object.values(L.morphs)) for (const n of Object.keys(v)) names.add(n);
+        // tolerant names: jawOpen = JawOpen = blendShape1.jawOpen; mouthSmileLeft = mouthSmile_L = mouthSmileL
+        const norm = k => k.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '').replace(/left$/, 'l').replace(/right$/, 'r');
+        const want = new Map([...names].map(n => [norm(n), n]));
         o.slots = {}; const have = new Set();
         root.traverse(n => { if (n.isMesh && n.morphTargetDictionary) for (const [k, idx] of Object.entries(n.morphTargetDictionary)) {
-          have.add(k); if (names.has(k)) (o.slots[k] = o.slots[k] || []).push([n, idx]); } });
+          have.add(k); const w = want.get(norm(k)); if (w) (o.slots[w] = o.slots[w] || []).push([n, idx]); } });
         const miss = [...names].filter(n => !o.slots[n]);
         if (miss.length === names.size) fail(`model '${m.id}' lipsync: none of the morph targets [${[...names].join(', ')}] exist. ` +
           `Morph targets in the model: ${[...have].join(', ') || '(none)'}`);
