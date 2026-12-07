@@ -59,8 +59,28 @@ TOP_KEYS = {"fps", "duration", "size", "background", "environment", "lighting", 
             "camera", "style", "ground", "fog", "backgroundSvg", "overlaySvg", "subtitles",
             "subtitleStyle", "titles", "audio", "music", "lipsync", "fade", "crf", "grain",
             "loudness", "defaultEase", "comment", "_comment", "title", "notes"}
+MATERIAL_KEYS = {"color", "emissive", "emissiveIntensity", "metalness", "roughness", "opacity", "keepMap"}
+
+
+def norm_materials(mats, where):
+    """{"Main": {"color": "#c0262d"}, "*": {...}} -> recolor GLB materials by name ("*" = all others)."""
+    if not mats:
+        return {}
+    if not isinstance(mats, dict):
+        die(f"{where}: expected an object {{materialName: {{color, emissive, ...}}}}")
+    out = {}
+    for name, ov in mats.items():
+        if isinstance(ov, str):
+            ov = {"color": ov}
+        bad = set(ov) - MATERIAL_KEYS
+        if bad:
+            die(f"{where}.{name}: unknown keys {sorted(bad)} (allowed: {sorted(MATERIAL_KEYS)})")
+        out[name] = ov
+    return out
+
+
 MODEL_KEYS = {"id", "file", "position", "rotation", "scale", "clips", "tracks", "shading", "outline",
-              "castShadow", "receiveShadow", "inPlace", "t0", "t1", "show", "comment", "_comment", "notes"}
+              "castShadow", "receiveShadow", "inPlace", "t0", "t1", "show", "materials", "comment", "_comment", "notes"}
 CLIP_KEYS = {"name", "clip", "t0", "t1", "start", "end", "from", "speed", "loop", "fade", "fadeIn",
              "fadeOut", "fadeEase", "weight", "inPlace", "comment", "_comment"}
 CAMERA_KEYS = {"keys", "orbit", "shake", "fov", "near", "far", "projection", "orthoHeight", "ease",
@@ -261,6 +281,7 @@ def norm_model(m: dict, i: int, base_dir: Path, D: float, default_ease: str, fil
         "ch": norm_vec_track(m.get("tracks") or [], f"{where}.tracks", default_ease, MODEL_PROPS),
         "shading": m.get("shading"), "outline": outline,
         "castShadow": bool(m.get("castShadow", True)), "receiveShadow": bool(m.get("receiveShadow", False)),
+        "materials": norm_materials(m.get("materials"), f"{where}.materials"),
         "t0": t0, "t1": t1,
     }
     # coverage check: with no active clip a skinned character falls back to its bind pose
@@ -606,6 +627,16 @@ async function main() {
         n = new THREE.MeshToonMaterial(p);
       } else if (m.shading === 'flat' || m.shading === 'unlit') n = new THREE.MeshBasicMaterial(base);
       else n = mat.clone();
+      const ov = (m.materials || {})[mat.name] || (m.materials || {})['*'];
+      if (ov) {
+        if (ov.color && n.color) { n.color.set(ov.color); if (!ov.keepMap) n.map = null; }
+        if (ov.emissive && n.emissive) n.emissive.set(ov.emissive);
+        if (ov.emissiveIntensity != null && 'emissiveIntensity' in n) n.emissiveIntensity = ov.emissiveIntensity;
+        if (ov.metalness != null && 'metalness' in n) n.metalness = ov.metalness;
+        if (ov.roughness != null && 'roughness' in n) n.roughness = ov.roughness;
+        if (ov.opacity != null) { n.opacity = ov.opacity; n.transparent = ov.opacity < 1; }
+        n.needsUpdate = true;
+      }
       n.userData.outlineParameters = op;
       return n;
     };
@@ -1090,6 +1121,9 @@ def list_clips(src: str) -> None:
     anims = g.get("animations", [])
     print(f"{src}")
     print(f"  meshes: {len(g.get('meshes', []))}, nodes: {len(g.get('nodes', []))}, skins: {len(g.get('skins', []))}")
+    mats = [m.get("name") or f"#{i}" for i, m in enumerate(g.get("materials", []))]
+    if mats:
+        print(f"  materials ({len(mats)}): {', '.join(mats)}  [recolor with models[].materials]")
     if not anims:
         print("  animation clips: none (not animated -- for Meshy: rig + Animation task first)")
     else:

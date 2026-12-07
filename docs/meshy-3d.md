@@ -655,6 +655,7 @@ Bilinmeyen alanlar, film.py'de olduğu gibi **uyarı** verir.
 | `shading` | `style.shading` | Model bazında `standard`, `toon` ya da `flat`. |
 | `outline` | `style.outline` | Model bazında `true`/`false` ya da `{thickness, color, alpha}`. |
 | `castShadow`, `receiveShadow` | `true`, `false` | Gölge ayarları. |
+| `materials` | `{}` | GLB materyallerini adla yeniden boyar: `{"Main": {"color": "#d42a35", "emissive": "#2a0004"}, "*": "#888"}`. Alanlar: `color`, `emissive`, `emissiveIntensity`, `metalness`, `roughness`, `opacity`, `keepMap` (doku haritasını koru; varsayılan `color` verilince doku kaldırılır). Materyal adları `--list-clips` çıktısında. `"*"` adı geçmeyen tüm materyaller. |
 | `show` (ya da `t0`/`t1`) | tüm film | `[t0, t1]`: model yalnız bu aralıkta görünür. |
 
 **`clips[]` segmenti:**

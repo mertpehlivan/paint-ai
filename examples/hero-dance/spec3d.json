@@ -1,0 +1,377 @@
+{
+ "comment": "Meshy'siz deneme: ücretsiz RobotExpressive (CC0, Tomás Laulhé / three.js örnekleri) kırmızı-mavi zırhlı kahramana boyanıp üç dans rutini yapıyor. Meshy hazır olunca 'file' satırını Meshy'nin animation_glb.glb dosyasıyla, klip adlarını --list-clips çıktısıyla değiştir.",
+ "fps": 24,
+ "duration": 27,
+ "size": [
+  1280,
+  720
+ ],
+ "environment": "night",
+ "background": {
+  "gradient": [
+   "#060912",
+   "#16224a",
+   "#2a1640"
+  ]
+ },
+ "style": {
+  "shading": "toon",
+  "toonSteps": 3,
+  "outline": {
+   "thickness": 0.004,
+   "color": "#05070d"
+  },
+  "exposure": 1.1
+ },
+ "ground": {
+  "type": "solid",
+  "color": "#0f1426",
+  "radius": 60,
+  "grid": {
+   "size": 40,
+   "divisions": 40,
+   "color": "#3b6cff",
+   "color2": "#1b2550",
+   "opacity": 0.55
+  }
+ },
+ "fog": {
+  "color": "#10142a",
+  "near": 20,
+  "far": 48
+ },
+ "lights": [
+  {
+   "type": "directional",
+   "color": "#ff3b4e",
+   "intensity": 1.6,
+   "dir": [
+    -5,
+    3,
+    2
+   ]
+  },
+  {
+   "type": "directional",
+   "color": "#3b8bff",
+   "intensity": 1.8,
+   "dir": [
+    5,
+    3,
+    -2
+   ]
+  }
+ ],
+ "fade": {
+  "in": 0.6,
+  "out": 1.0
+ },
+ "crf": 24,
+ "loudness": -14,
+ "music": {
+  "file": "../film-demo/music.m4a",
+  "volume": 0.3,
+  "loop": true,
+  "fadeOut": 1.5
+ },
+ "models": [
+  {
+   "id": "kahraman",
+   "file": "https://threejs.org/examples/models/gltf/RobotExpressive/RobotExpressive.glb",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "materials": {
+    "Main": {
+     "color": "#d42a35",
+     "emissive": "#2a0004"
+    },
+    "Grey": {
+     "color": "#2d5bd8",
+     "emissive": "#020a2a"
+    },
+    "Black": {
+     "color": "#0b0f1c"
+    }
+   },
+   "clips": [
+    {
+     "name": "Idle",
+     "t0": 0,
+     "t1": 3.0,
+     "fadeOut": 0.4
+    },
+    {
+     "name": "Wave",
+     "t0": 2.6,
+     "t1": 4.6,
+     "fadeIn": 0.4,
+     "fadeOut": 0.4
+    },
+    {
+     "name": "Dance",
+     "t0": 4.2,
+     "t1": 11.2,
+     "fadeIn": 0.4,
+     "fadeOut": 0.3
+    },
+    {
+     "name": "Jump",
+     "t0": 10.9,
+     "t1": 12.3,
+     "fadeIn": 0.3,
+     "fadeOut": 0.25
+    },
+    {
+     "name": "Punch",
+     "t0": 12.05,
+     "t1": 13.75,
+     "fadeIn": 0.25,
+     "fadeOut": 0.25
+    },
+    {
+     "name": "Jump",
+     "t0": 13.5,
+     "t1": 14.9,
+     "fadeIn": 0.25,
+     "fadeOut": 0.25
+    },
+    {
+     "name": "Punch",
+     "t0": 14.65,
+     "t1": 16.3,
+     "fadeIn": 0.25,
+     "fadeOut": 0.3,
+     "speed": 1.2
+    },
+    {
+     "name": "Yes",
+     "t0": 16.0,
+     "t1": 17.7,
+     "fadeIn": 0.3,
+     "fadeOut": 0.3
+    },
+    {
+     "name": "No",
+     "t0": 17.4,
+     "t1": 19.1,
+     "fadeIn": 0.3,
+     "fadeOut": 0.3
+    },
+    {
+     "name": "ThumbsUp",
+     "t0": 18.8,
+     "t1": 20.4,
+     "fadeIn": 0.3,
+     "fadeOut": 0.3
+    },
+    {
+     "name": "Dance",
+     "t0": 20.1,
+     "t1": 23.2,
+     "fadeIn": 0.3,
+     "fadeOut": 0.4,
+     "speed": 1.15
+    },
+    {
+     "name": "Idle",
+     "t0": 22.8,
+     "t1": 27,
+     "fadeIn": 0.4
+    }
+   ],
+   "tracks": [
+    {
+     "t": 16.0,
+     "rotation": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "t": 16.6,
+     "rotation": [
+      0,
+      -20,
+      0
+     ],
+     "ease": "easeInOutSine"
+    },
+    {
+     "t": 19.0,
+     "rotation": [
+      0,
+      -20,
+      0
+     ]
+    },
+    {
+     "t": 19.6,
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "ease": "easeInOutSine"
+    }
+   ]
+  }
+ ],
+ "camera": {
+  "fov": 35,
+  "keys": [
+   {
+    "t": 0,
+    "position": [
+     0,
+     3.2,
+     17
+    ],
+    "target": [
+     0,
+     2.4,
+     0
+    ]
+   },
+   {
+    "t": 4.2,
+    "position": [
+     5.5,
+     3.8,
+     13.5
+    ],
+    "target": [
+     0,
+     2.9,
+     0
+    ],
+    "ease": "easeInOutSine"
+   },
+   {
+    "t": 10.6,
+    "position": [
+     -6.5,
+     2.8,
+     12
+    ],
+    "target": [
+     0,
+     2.8,
+     0
+    ],
+    "ease": "easeInOutSine"
+   },
+   {
+    "t": 16.0,
+    "position": [
+     0,
+     6.4,
+     11.5
+    ],
+    "target": [
+     0,
+     2.3,
+     0
+    ],
+    "ease": "easeInOutCubic"
+   },
+   {
+    "t": 20.0,
+    "position": [
+     3.6,
+     3.6,
+     10
+    ],
+    "target": [
+     0,
+     2.8,
+     0
+    ],
+    "ease": "easeInOutSine"
+   },
+   {
+    "t": 25.5,
+    "position": [
+     0,
+     3.2,
+     17
+    ],
+    "target": [
+     0,
+     2.4,
+     0
+    ],
+    "ease": "easeInOutSine"
+   },
+   {
+    "t": 27,
+    "position": [
+     0,
+     3.4,
+     18
+    ],
+    "target": [
+     0,
+     2.4,
+     0
+    ]
+   }
+  ],
+  "shake": {
+   "t0": 12.0,
+   "t1": 16.2,
+   "amp": 0.05,
+   "freq": 7
+  }
+ },
+ "titles": [
+  {
+   "t0": 0.4,
+   "t1": 4.2,
+   "text": "KAHRAMAN",
+   "sub": "Meshy'siz deneme · ücretsiz CC0 model",
+   "pos": "top",
+   "size": 0.09,
+   "color": "#ffffff"
+  },
+  {
+   "t0": 4.8,
+   "t1": 8.4,
+   "text": "Dans 1 · Robot",
+   "pos": "lower-third",
+   "size": 0.05,
+   "color": "#ff6b74",
+   "bg": "rgba(5,8,18,0.55)"
+  },
+  {
+   "t0": 11.0,
+   "t1": 14.6,
+   "text": "Dans 2 · Zıpla-Yumruk",
+   "pos": "lower-third",
+   "size": 0.05,
+   "color": "#7fa8ff",
+   "bg": "rgba(5,8,18,0.55)"
+  },
+  {
+   "t0": 16.2,
+   "t1": 20.2,
+   "text": "Dans 3 · Evet-Hayır-Süper",
+   "pos": "lower-third",
+   "size": 0.05,
+   "color": "#ffffff",
+   "bg": "rgba(5,8,18,0.55)"
+  },
+  {
+   "t0": 22.9,
+   "t1": 27,
+   "text": "paint-ai · film3d",
+   "pos": "top",
+   "size": 0.07,
+   "color": "#ffffff",
+   "bg": "rgba(5,8,18,0.5)"
+  }
+ ]
+}

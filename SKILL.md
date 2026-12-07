@@ -126,6 +126,7 @@ Akış:
    Sıra şart: doku → rig → animasyon (retexture/remesh rig'i siler). Rig dosyaları 3 gün geçerli; animasyonu 3 gün içinde üret.
 5. Film: `python SKILL_DIR/scripts/film3d.py --list-clips model.glb` ile klip adlarını gör; `spec3d.json` yaz (model, klipler + geçişler, kamera keyframe/orbit, ışık, toon/outline, altyazı, ses); `film3d.py spec3d.json out.mp4 --preview` → bak → tam render.
 6. 2D ile karıştırma: paint-ai SVG sahnesini `backgroundSvg`/`overlaySvg` olarak ver; toon shading + outline ile 3D karakteri 2D üsluba yaklaştır.
+**Meshy yoksa / anahtar yoksa / kredi harcamadan deneme:** ücretsiz, rig'li ve animasyonlu CC0 modellerle aynı hattı çalıştır: three.js örnekleri (`https://threejs.org/examples/models/gltf/RobotExpressive/RobotExpressive.glb`: Dance, Wave, Jump, Punch, Yes, No, ThumbsUp, Walking...), Quaternius ve Kenney CC0 karakter paketleri. `--list-clips` ile klip + materyal adlarını gör, `models[].materials` ile renkleri değiştir (ör. kırmızı-mavi zırh). Tek dans klibi varsa diğer rutinleri mevcut kliplerin hızlı kombinasyonlarıyla kur. Örnek: `examples/hero-dance/spec3d.json`. Lisansı ve modelin kaynağını CREDITS'e yaz; model yerine Meshy çıktısı gelince yalnız `file` ve klip adları değişir.
 7. Meshy rig'lerinde yüz/ağız kemiği yok → dudak senkronu yerine geniş/orta plan, jest klipleri, anlatıcı sesi kullan.
 
 ## 9. Teslim
