@@ -959,20 +959,34 @@ def _arm_pose(pose, side, sw, hipw, sit):
         return (side * (sw + 1.8), -63.0), (side * 4.8, -58.0), "relax", side * 70.0, side, False
     if pose == "lap":
         return (side * (sw + 1.4), -63.0), (side * 6.8, -51.0), "relax", side * 40.0, -side, False
+    if pose == "staff":   # forearm forward, fist round an upright staff
+        return (side * (sw + 2.4), -63.5), (side * (sw + 5.6), -60.5), "fist", -side * 90.0, side, False
     if pose == "behind":
         return (side * (sw + 0.8), -63.0), (side * (sw - 3.6), -50.5), None, None, 1, True
     return (side * (sw + 1.5), -62.5), (side * (sw + 1.05), -47.5), "relax", None, -side, False
 
 
-def _arm(D, fid, aid, side, pose, sw, hipw, sit, sleeve, skin, lx, wscale, cuff_col=None, mid=0.55):
+def _arm(D, fid, aid, side, pose, sw, hipw, sit, sleeve, skin, lx, wscale, cuff_col=None, mid=0.55, staff=None):
     shx = side * (sw - 0.6)
     S = (shx, -79.5)
     E, Wr, hst, hang, tside, behind = _arm_pose(pose, side, sw, hipw, sit)
     o = ""
+    if staff:     # held prop lives in the arm group, so it follows every arm swing; top end = staff units above ground
+        sx = Wr[0] + side * 2.3 * wscale
+        col = staff if isinstance(staff, str) else "#5a3e24"
+        top = -(staff if isinstance(staff, (int, float)) and not isinstance(staff, bool) else 104)
+        o += (f'<line x1="{sx:.2f}" y1="0" x2="{sx + side * 0.6:.2f}" y2="{top:.1f}" stroke="{shade(col, -0.35)}" stroke-width="2.3" stroke-linecap="round"/>'
+              f'<line x1="{sx - side * 0.25:.2f}" y1="-1" x2="{sx + side * 0.35:.2f}" y2="{top + 1:.1f}" stroke="{col}" stroke-width="1.3" stroke-linecap="round"/>'
+              f'<line x1="{sx - side * 0.45:.2f}" y1="-2" x2="{sx + side * 0.15:.2f}" y2="{top + 2:.1f}" stroke="{shade(col, 0.3)}" stroke-width="0.35" opacity="0.6"/>')
     if hst:
         dx, dy = Wr[0] - E[0], Wr[1] - E[1]
         ang = hang if hang is not None else math.degrees(math.atan2(-dx, dy))
         o += _hand(D, Wr[0], Wr[1] - 0.4, ang, hst, skin, lx, tside, 0.95 * wscale)
+    if staff and hst:   # fingers closing round the front of the staff -> it reads as gripped, not touching
+        fy = Wr[1] - 0.4
+        for k, dy in enumerate((-1.25, 0.0, 1.25)):
+            o += (f'<rect x="{sx - 1.6:.2f}" y="{fy + dy - 0.62:.2f}" width="3.2" height="1.24" rx="0.62" fill="{gx(D, skin, lx)}"/>'
+                  f'<path d="M{sx - 1.4:.2f},{fy + dy + 0.62:.2f} H{sx + 1.4:.2f}" stroke="{shade(skin, -0.3)}" stroke-width="0.16" opacity="0.6"/>')
     w = [3.35 * wscale, 3.0 * wscale, 2.6 * wscale, 2.25 * wscale, 1.85 * wscale]
     cen = [S, _lerp(S, E, 0.5), E, _lerp(E, Wr, 0.5), Wr]
     o += f'<circle cx="{S[0]:.2f}" cy="{S[1] + 1.1:.2f}" r="{3.0 * wscale:.2f}" fill="{shade(sleeve, -0.03)}"/>'
@@ -1164,10 +1178,11 @@ def _legs_sit(D, fid, kind, xtra, shirt, vest, trou, cloak, lx, back, fem):
 # ================================================================ figure
 def figure(D, fid, x, y, h, kind="man", lx=-1, back=False, beard=False, arms="down", walk=False, face_on=True,
            shadow=True, shadow_dx=None, colors=None, op=1.0, cloak=None, skin=SKIN, extra="", turn=None, stance=None,
-           face=True, seed=None, expr="neutral", sit=False):
+           face=True, seed=None, expr="neutral", sit=False, staff=None):
     """Painted figure, 100 units tall (scaled to h px), feet at (x, y).
 
     expr: neutral|sad|worried|stern|fear|smile.  arms: down|clasp|hips|point|reach|hold|behind.
+    staff=True|length|"#col": front (+x) hand grips an upright staff drawn inside that arm group.
     sit=True: seated front view (seat top at y=-26, feet at 0).  turn -1..1 = 3/4 head/torso turn (+ = toward +x).
     """
     shirt, vest, trou, hk, hc, xtra = KINDS[kind]
@@ -1208,8 +1223,9 @@ def figure(D, fid, x, y, h, kind="man", lx=-1, back=False, beard=False, arms="do
     wsc = 0.9 if fem else 1.0
     arm_s = {}
     for side, aid in ((-1, "ab"), (1, "af")):
-        pose = arms
-        g_, behind = _arm(D, fid, aid, side, pose, sw * tw, hipw, sit, sleeve, skin, lx, wsc, mid=mid)
+        pose = "staff" if (staff and aid == "af") else arms
+        g_, behind = _arm(D, fid, aid, side, pose, sw * tw, hipw, sit, sleeve, skin, lx, wsc, mid=mid,
+                          staff=staff if aid == "af" else None)
         if back:     # seen from behind: hands in front are hidden by the body, hands behind the back show
             behind = pose in ("clasp", "hold", "lap") or (sit and pose == "down")
         arm_s[aid] = (g_, behind)

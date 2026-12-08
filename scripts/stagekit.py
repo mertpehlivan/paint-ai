@@ -272,13 +272,15 @@ class Shot:
         return self.key(fid, self.t0, x=x, y=y)
 
     # ---- acting verbs (all in figure units / degrees)
-    def walk(self, fid, t0, t1, dx, dy=0.0, period=0.95, amp=20, arms=14, x0=0.0, y0=0.0, ease="linear", scale=None):
+    def walk(self, fid, t0, t1, dx, dy=0.0, period=0.95, amp=20, arms=14, x0=0.0, y0=0.0, ease="linear", scale=None,
+             arms_f=None):
+        """arms_f: swing of the front (+x) arm alone, e.g. small for a figure gripping a staff (figure(staff=...))."""
         self.key(fid, t0, x=x0, y=y0)
         self.key(fid, t1, x=x0 + dx, y=y0 + dy, ease=ease)
         if scale:
             self.key(fid, t0, scale=scale[0]).key(fid, t1, scale=scale[1], ease=ease)
         ph = random.Random(fid).random()
-        for part, a, p in (("kf", amp, 0), ("kb", amp, 0.5), ("af", arms, 0.5), ("ab", arms, 0)):
+        for part, a, p in (("kf", amp, 0), ("kb", amp, 0.5), ("af", arms if arms_f is None else arms_f, 0.5), ("ab", arms, 0)):
             if a:
                 self.loop(layer=f"{fid}-{part}", type="oscillate", prop="rotate", amp=a, period=period,
                           phase=(ph + p) % 1, t0=t0, t1=t1, ramp=0.2)
