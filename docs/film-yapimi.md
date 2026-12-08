@@ -367,7 +367,7 @@ Gövdeyi de bir track ile `x` boyunca `linear` ilerlet. Dört temel poz (contact
 **Hız ve kalite seçenekleri:**
 - `--scale 0.5` taslak render verir.
 - `--frame-format png` kayıpsız kare kullanır; varsayılan `jpeg` (q92) yaklaşık 2–3 kat daha hızlıdır.
-- `--workers N` kare aralığını N tarayıcı sürecine böler. Parçalar yeniden kodlanmadan birleştirilir, ses en sonda eklenir. Kısa filmlerde açılış maliyeti yüzünden kazanç azdır (demoda 15 sn'den 12 sn'ye indi).
+- `--workers N` kare aralığını N tarayıcı sürecine böler. Parçalar yeniden kodlanmadan birleştirilir, ses en sonda eklenir. Kısa filmlerde açılış maliyeti yüzünden kazanç azdır (demoda 15 sn'den 12 sn'ye indi). Bir worker düşerse biten parçalar `.<ad>.parts/` klasöründe kalır; aynı komutu yeniden çalıştırınca yalnız eksik aralıklar render edilir (spec ya da seçenekler değiştiyse eski parçalar atılır).
 - `--crf` ve `--grain` spec'teki değerlerin üzerine yazar.
 
 ---

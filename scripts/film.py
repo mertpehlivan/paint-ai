@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import json
 import math
 import mimetypes
@@ -1025,7 +1026,7 @@ if (S.letterbox) {                 // cinemascope bars inside the frame; subtitl
   const bh = Math.max(0, (H - W / S.letterbox.ratio) / 2), stage = document.getElementById('stage');
   for (const side of ['top', 'bottom']) {
     const d = document.createElement('div');
-    d.style.cssText = `position:absolute;left:0;right:0;${side}:0;height:${bh}px;background:${S.letterbox.color};z-index:48;pointer-events:none`;
+    d.style.cssText = `position:absolute;left:0;right:0;${side}:0;height:${bh}px;background:${S.letterbox.color};z-index:100048;pointer-events:none`;
     stage.appendChild(d);
   }
   subBox.style.bottom = Math.max(sstyle.bottom * H, bh + 0.02 * H) + 'px';
@@ -1227,15 +1228,15 @@ window.__filmEase = easeFn;   // shared with film3d.py's 3D runtime (same easing
 
 PAGE_HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"><style>
 html,body{margin:0;padding:0;background:#000;overflow:hidden}
-#stage{position:relative;width:%(W)dpx;height:%(H)dpx;overflow:hidden;background:%(BG)s;
+#stage{position:relative;width:%(W)dpx;height:%(H)dpx;overflow:hidden;background:%(BG)s;isolation:isolate;
   font-family:"Segoe UI","Noto Sans","DejaVu Sans","Helvetica Neue",Arial,sans-serif}
 .scene{position:absolute;inset:0;visibility:hidden;overflow:hidden}
 .scene>svg{position:absolute;inset:0;width:100%%;height:100%%;display:block}
-#veil{position:absolute;inset:0;opacity:0;pointer-events:none;z-index:50}
-#subs{position:absolute;left:0;right:0;text-align:center;z-index:40}
+#veil{position:absolute;inset:0;opacity:0;pointer-events:none;z-index:100050}
+#subs{position:absolute;left:0;right:0;text-align:center;z-index:100040}
 .sub{display:none;max-width:80%%;padding:.22em .6em;border-radius:.3em;line-height:1.3;white-space:pre-line;
   text-shadow:0 1px 2px rgba(0,0,0,.6)}
-.title{position:absolute;z-index:45;text-align:center;font-weight:700;display:none;line-height:1.15;
+.title{position:absolute;z-index:100045;text-align:center;font-weight:700;display:none;line-height:1.15;
   text-shadow:0 2px 10px rgba(0,0,0,.55);white-space:pre-line;--rise:0px}
 .title .tsub{font-size:.42em;font-weight:400;margin-top:.35em;opacity:.9}
 .pos-center{left:50%%;top:50%%;transform:translate(-50%%,calc(-50%% + var(--rise)))}
@@ -1248,6 +1249,8 @@ html,body{margin:0;padding:0;background:#000;overflow:hidden}
 
 def build_html(norm: dict) -> str:
     W, H = norm["size"]
+    # scene z-index = index + 1 (later shots stack on earlier ones during transitions); the overlays
+    # (#subs, .title, letterbox, #veil) sit at 100040+ so they stay on top in films of any length.
     scenes_html = "".join(
         f'<div class="scene" id="scene-{s["index"]}" style="background:{s["background"]};z-index:{s["index"] + 1}">{s["svg"]}</div>'
         for s in norm["scenes"]) + pooled_images_html()
@@ -1388,7 +1391,7 @@ class Renderer:
         console = self.js_errors = []   # any page JS error aborts the render (no silent bad frames)
         self.page.on("console", lambda m: console.append(m.text) if m.type == "error" else None)
         self.page.on("pageerror", lambda e: console.append(str(e)))
-        self.page.set_content(build_html(norm), wait_until="load")
+        self.page.set_content(build_html(norm), wait_until="load", timeout=300000)
         info = self.page.evaluate("() => window.__init || null")
         if info is None:
             self.close()
@@ -1621,17 +1624,38 @@ def render_video(norm, out: Path, scale, browser, with_audio, crf, fmt, workers,
         # Parallel: N child processes (own browser each) render frame ranges to video-only
         # segments with identical x264 settings; concat demuxer joins them without re-encoding,
         # then the audio mix is added in a final pass (video stream copied).
+        # Resume: finished segments survive a failed run (workers write *.part.mp4 and rename on
+        # success), so a re-run renders only the missing ranges. key.txt fingerprints the
+        # normalized spec + options + frame ranges; any change discards the old segments.
         parts = out.parent / f".{out.stem}.parts"
-        parts.mkdir(exist_ok=True)
         bounds = [round(n * k / workers) for k in range(workers + 1)]
+        key = hashlib.sha1(json.dumps([norm, passthru, bounds], sort_keys=True, default=str)
+                           .encode("utf-8")).hexdigest()
+        kf = parts / "key.txt"
+        if parts.exists() and (not kf.exists() or kf.read_text(encoding="utf-8").strip() != key):
+            shutil.rmtree(parts, ignore_errors=True)
+        parts.mkdir(exist_ok=True)
+        kf.write_text(key, encoding="utf-8")
         procs, segs = [], []
         for k in range(workers):
             seg = parts / f"seg{k:02d}.mp4"
             segs.append(seg)
-            procs.append(subprocess.Popen([sys.executable, str(script or Path(__file__).resolve()), str(spec_path), str(seg),
-                                           "--_segment", str(bounds[k]), str(bounds[k + 1])] + passthru))
-        if any(p.wait() != 0 for p in procs):
-            die("a worker failed")
+            if seg.exists() and seg.stat().st_size > 0:
+                print(f"[film] reusing {seg.name} (frames {bounds[k]}-{bounds[k + 1]})", file=sys.stderr)
+                continue
+            tmp = seg.with_name(f"seg{k:02d}.part.mp4")
+            procs.append((seg, tmp, subprocess.Popen(
+                [sys.executable, str(script or Path(__file__).resolve()), str(spec_path), str(tmp),
+                 "--_segment", str(bounds[k]), str(bounds[k + 1])] + passthru)))
+        failed = 0
+        for seg, tmp, p in procs:
+            if p.wait() == 0 and tmp.exists():
+                tmp.replace(seg)
+            else:
+                failed += 1
+        if failed:
+            die(f"{failed} worker(s) failed; finished segments are kept in {parts} -- "
+                "re-run the same command to render only the missing parts")
         lst = parts / "list.txt"
         lst.write_text("".join(f"file '{s.as_posix()}'\n" for s in segs), encoding="utf-8")
         cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lst)]
