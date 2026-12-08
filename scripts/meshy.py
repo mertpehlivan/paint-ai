@@ -244,7 +244,11 @@ def do_rig(a, st):
         return st["tasks"]["rigging"]
     tid = a.input_task or st["tasks"].get("text-to-3d")
     body = {"animation_type": a.animation_type}
-    if a.model_url:
+    if getattr(a, "model_file", None):          # local GLB (e.g. a lightened community model) as a data URI
+        import base64
+        raw = Path(a.model_file).read_bytes()
+        body["model_url"] = "data:model/gltf-binary;base64," + base64.b64encode(raw).decode()
+    elif a.model_url:
         body["model_url"] = a.model_url
     elif tid:
         body["input_task_id"] = tid
@@ -267,6 +271,9 @@ def do_animate(a, st):
     rid = a.rig_task or st["tasks"].get("rigging") or sys.exit("Önce rig çalıştır ya da --rig-task ver.")
     ids = list(a.ids or []) or resolve_names(a.names or [], a.animation_type)
     if not ids:
+        if getattr(a, "resume", False):         # make without clips: rig only (hand-made animation)
+            print("Klip istenmedi: animasyon adımı atlandı.")
+            return
         sys.exit("--names veya --ids gerekli.")
     if len(ids) > 10:
         sys.exit("Tek istekte en fazla 10 klip; listeyi böl.")
@@ -314,6 +321,7 @@ def cmd_make(a):
     a.input_task = None
     a.rig_task = None
     a.model_url = None
+    a.model_file = None
     do_character(a, st)
     do_rigcheck(a, st)
     do_rig(a, st)
@@ -360,7 +368,7 @@ def main():
     c = sp.add_parser("character"); common(c, prompt=True); c.set_defaults(fn=cmd_character)
     rc = sp.add_parser("rigcheck"); common(rc); rc.add_argument("--input-task"); rc.set_defaults(fn=cmd_rigcheck)
     r = sp.add_parser("rig"); common(r)
-    r.add_argument("--input-task"); r.add_argument("--model-url"); r.add_argument("--height", type=float)
+    r.add_argument("--input-task"); r.add_argument("--model-url"); r.add_argument("--model-file"); r.add_argument("--height", type=float)
     r.set_defaults(fn=cmd_rig)
     an = sp.add_parser("animate"); common(an, anim=True); an.add_argument("--rig-task"); an.set_defaults(fn=cmd_animate)
     mk = sp.add_parser("make"); common(mk, prompt=True, anim=True); mk.add_argument("--height", type=float)

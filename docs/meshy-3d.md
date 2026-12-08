@@ -425,6 +425,22 @@ Adım başına maliyet aşağıda. Her ücretli adımdan önce kullanıcıya sor
 - İki karakter aynı sahnedeyse her biri ayrı rig ve ayrı animasyon görevidir. three.js'te ayrı ayrı yüklenir.
 - Dört ayaklılar için `animation_type:"quadruped"` kullanılır ve kütüphaneden `rig_type:"quadruped"` klipler seçilir.
 
+### 4.1 Önce topluluk galerisi (CC0, kredisiz model)
+
+Kredi harcamadan önce meshy.ai keşfet galerisinde ara (ottoman, janissary, peasant, villager, medieval, priest...). CC0 modeller ücretsizdir; lisansı ve yazarı `CREDITS.md`'ye yaz. Galeri modelleri genelde milyonlarca üçgenlidir ve rigsizdir:
+
+```
+blender -b -P scripts/decimate.py -- indirilen.glb hafif.glb --faces 30000 --tex 2048   # birleştir + sadeleştir + doku küçült
+python scripts/meshy.py rig --out <klasör> --model-file hafif.glb --height 1.75 --yes    # 5 kredi; dosya data URI olarak gider
+cp <klasör>/rig/basic_animations.walking_glb.glb <klasör>/animation_glb.glb               # rig + ücretsiz "Walking" klibi
+```
+
+Rig'li GLB'de klip yoktur. Ayakta durma için IK pozu (kollar yanlarda), yürüme için Meshy'nin bedava `Walking` klibi ya da aşağıdaki IK yürüyüşü kullanılır. Heykel pozunda gelen model (ör. elinde tüfek) yalnız hareketsiz figüran olur.
+
+### 4.2 Yürüme kliplerinde düz diz
+
+Meshy'nin `Casual_Walk`, `Walking`, `Walking_Woman` klipleri dizi çok az büker; ekranda bacaklar düz sallanıyor gibi görünür. Yürüyen her parçaya klip yerine IK yürüyüş döngüsü (kalça–diz–ayak anahtarları, IK kol salınımı, gövde inip kalkması) bindir. Döngü periyodu modelin yoldaki gerçek hızından hesaplanır, böylece ayak kaymaz. Bir eşya tutan kollar IK'ya uymazsa yalnız bacak döngüsünü kullan, kolları klipte bırak. Koşu klipleri (`Run_02`) dizi yeterince büker.
+
 ---
 
 ## 5. 3D film hattı
