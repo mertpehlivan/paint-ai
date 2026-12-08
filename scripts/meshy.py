@@ -62,7 +62,7 @@ def key():
     return k
 
 
-def call(method, path, body=None, query=None):
+def call(method, path, body=None, query=None, missing_ok=False):
     url = API + path + ("?" + urllib.parse.urlencode(query, doseq=True) if query else "")
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(url, data=data, method=method)
@@ -74,6 +74,8 @@ def call(method, path, body=None, query=None):
             return json.loads(r.read() or b"null"), dict(r.headers)
     except urllib.error.HTTPError as e:
         detail = e.read().decode(errors="replace")[:800]
+        if e.code == 404 and missing_ok:
+            return None, {}
         if e.code == 402:
             sys.exit(f"Meshy 402: kredi/plan yetersiz. Durdum — satın alma yapma, kullanıcıya bildir. {detail}")
         sys.exit(f"Meshy HTTP {e.code} {path}: {detail}")
@@ -88,7 +90,9 @@ def task_id_of(resp):
 def wait(kind, tid, label=""):
     last = -1
     while True:
-        t, h = call("GET", f"/{kind}/{tid}")
+        t, h = call("GET", f"/{kind}/{tid}", missing_ok=True)
+        if t is None:      # v2 has no per-kind GET for some tasks (rigging/check): read it through /tasks/{id}
+            t, h = call("GET", f"/tasks/{tid}")
         st, pr = t.get("status"), t.get("progress", 0)
         if pr != last:
             print(f"  {label or kind} {tid}: {st} %{pr}", flush=True)
@@ -191,6 +195,9 @@ def cmd_library(a):
 
 
 def do_character(a, st):
+    if st["tasks"].get("text-to-3d") and getattr(a, "resume", False):
+        print(f"model zaten var ({st['tasks']['text-to-3d']}), atlandı")
+        return st["tasks"]["text-to-3d"]
     textured = not a.mesh_only
     gate(a, COST["text-to-3d"] if textured else COST["text-to-3d-mesh"], "Text to 3D (A-pose, remesh)" + (" + doku" if textured else ""))
     prompt = f"{a.prompt}, {A_POSE_HINT}"[:800]
@@ -215,9 +222,14 @@ def do_character(a, st):
 
 def do_rigcheck(a, st):
     tid = a.input_task or st["tasks"].get("text-to-3d") or sys.exit("Önce character çalıştır ya da --input-task ver.")
-    gate(a, COST["rigging/check"], "Rigging Check")
-    res, _ = call("POST", "/rigging/check", {"input_task_id": tid})
-    t = wait("rigging/check", task_id_of(res), "rig kontrol")
+    cid = st["tasks"].get("rigging/check") if getattr(a, "resume", False) else None
+    if not cid:
+        gate(a, COST["rigging/check"], "Rigging Check")
+        res, _ = call("POST", "/rigging/check", {"input_task_id": tid})
+        cid = task_id_of(res)
+        st["tasks"]["rigging/check"] = cid
+        save_state(a.out, st)
+    t = wait("rigging/check", cid, "rig kontrol")
     out = t.get("output") or {}
     st["credits"] += t.get("consumed_credits") or 0
     save_state(a.out, st)
@@ -227,6 +239,9 @@ def do_rigcheck(a, st):
 
 
 def do_rig(a, st):
+    if st["tasks"].get("rigging") and getattr(a, "resume", False):
+        print(f"rig zaten var ({st['tasks']['rigging']}), atlandı")
+        return st["tasks"]["rigging"]
     tid = a.input_task or st["tasks"].get("text-to-3d")
     body = {"animation_type": a.animation_type}
     if a.model_url:
@@ -288,12 +303,14 @@ def cmd_animate(a):
 
 def cmd_make(a):
     n = len(a.ids or a.names or [])
-    total = COST["text-to-3d"] + COST["rigging/check"] + COST["rigging"] + COST["animation"] * n
+    st = load_state(a.out)
+    a.resume = True        # re-running make continues where it stopped; finished (paid) steps are skipped
+    done = st["tasks"]
+    total = (0 if done.get("text-to-3d") else COST["text-to-3d"]) + (0 if done.get("rigging/check") else COST["rigging/check"])         + (0 if done.get("rigging") else COST["rigging"]) + COST["animation"] * n
     if not a.ids and a.names:
         resolve_names(a.names, a.animation_type)  # ücretsiz: adlar önceden doğrulanır
-    print(f"Plan: model 30 + rig kontrol 1 + rig 5 + {n} klip × 3 = {total} kredi")
-    gate(a, total, "Tüm hat (character → rigcheck → rig → animate)")
-    st = load_state(a.out)
+    print(f"Plan: kalan adımlar + {n} klip × 3 = {total} kredi (biten adımlar ücretsiz atlanır)")
+    gate(a, total, "Tüm hat (character → rigcheck → rig → animate; biten adımlar atlanır)")
     a.input_task = None
     a.rig_task = None
     a.model_url = None

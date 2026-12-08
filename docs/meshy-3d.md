@@ -232,6 +232,8 @@ Dokümana göre tek çağrının maliyeti, preview ile refine toplamına eşitti
 | `alpha_thumbnail`, `thumbnail_resolution` | `false`, 512 | |
 | `moderation` | `false` | |
 
+**Moderasyon ve çocuk karakterler:** prompt'ta yaş ve beden bir arada geçerse ("11-year-old boy, slim child body") istek NSFW yanlış pozitifiyle reddedilebilir. Reddedilen istek kredi harcamaz. Çocuğu kıyafet ve rolüyle tarif et: "young Balkan shepherd boy in traditional 16th century peasant costume: white linen tunic, brown wool vest...". Boyu `fit` (ör. 1.40) belirler.
+
 **`art_style` artık yok.** 22 Ocak 2026'dan beri kabul ediliyor ama yok sayılıyor; yalnızca Meshy 4 ve 5'te işe yarıyordu. Stil `prompt` ve `texture_prompt` içinde tarif edilmeli ya da Retexture ile verilmeli.
 
 **Eski preview → refine akışı (15 Mart 2027'ye kadar):** önce `{"mode":"preview","prompt":...,"pose_mode":"a-pose",...}` gönderilir ve `SUCCEEDED` beklenir. Sonra `{"mode":"refine","preview_task_id":ID,"texture_prompt":...}` gönderilir. Refine'da doku modeli `texture_model` ile değil `ai_model` ile seçilir. Aynı preview farklı doku prompt'larıyla birden çok kez refine edilebilir. Mesh'i görmeden dokuya kredi harcamak istemiyorsan modern karşılığı şu: `should_texture:false` (20 kredi) ile mesh'e bak, beğenirsen Retexture yap (10 kredi).
@@ -709,6 +711,7 @@ Bilinmeyen alanlar, film.py'de olduğu gibi **uyarı** verir.
 | `castShadow`, `receiveShadow` | `true`, `false` | Gölge ayarları. |
 | `materials` | `{}` | GLB materyallerini adla yeniden boyar: `{"Main": {"color": "#d42a35", "emissive": "#2a0004"}, "*": "#888"}`. Alanlar: `color`, `emissive`, `emissiveIntensity`, `metalness`, `roughness`, `opacity`, `keepMap` (doku haritasını koru; varsayılan `color` verilince doku kaldırılır). Materyal adları `--list-clips` çıktısında. `"*"` adı geçmeyen tüm materyaller. |
 | `show` (ya da `t0`/`t1`) | tüm film | `[t0, t1]`: model yalnız bu aralıkta görünür. |
+| `pose` | — | Klip pozunun **üstüne eklenen** kemik dönüşleri (kemik uzayında, derece): `[{"bone": "mixamorigHead", "rot": [25, 0, 0], "t0": 12, "t1": 18, "fade": 0.8, "ease": "easeInOutSine", "weight": 1}]`. Yüz kemiği olmayan Meshy karakterinde duygu bedenle verilir: baş eğme (x +20–30), başka yöne bakma (y ±25), omuz düşürme. `fade` (ya da `fadeIn`/`fadeOut`) giriş-çıkış süresidir. Kemik adları `--list-clips` çıktısında. |
 
 **`clips[]` segmenti:**
 
@@ -793,6 +796,15 @@ Her biri bir SVG yolu (`"arka.svg"`), bir nesne ya da nesne listesi olabilir. Ne
 "overlaySvg": {"svg": "kagit-doku.svg", "blend": "multiply", "opacity": 0.8},
 "ground": {"type": "shadow"}
 ```
+
+**Fotoğraf plakası + 3D karakter (gerçekçi arka plan).** Arka plan bir fotoğraf ya da üretilmiş görsel olabilir: SVG'de `<g id="p-koy"><image href="../plates/koy.jpg" width="1920" height="1080"/></g>`. Göreli `href` render'da gömülür. Birden çok plakayı aynı SVG'de grup olarak tut, `tracks` ile opaklıklarını değiştirerek kes ya da çapraz geçiş yap. Grubun SVG'deki özgün opaklığı key ile **çarpılır**, bu yüzden SVG'de `opacity="0"` yazma; ilk key'i 0 ver. Uyum kuralları:
+- Plakanın göz hizası ufuk çizgisini (px) not et. 3D kamerayı ona göre eğ: kadraj merkezi ile ufuk arasındaki fark `pitch = atan(fark/(h/2) · 12/lens)` verir. Yatay kamera ufku kadraj ortasına koyar.
+- Lens ile plaka zoom'unu bağla: tam genişlik plaka 24 mm sayılırsa, L mm'lik çekimde SVG görünümü `1920·24/L` genişliğindedir. Push-in'de ikisi birlikte değişir; pan'de plaka `tan(Δyaw)/tan(hfov/2) · w/2` kadar kayar.
+- Yüksekten çekilmiş manzarada (vadi, şehir silueti) karakterleri uzağa koyma: ufka yakın durur, "havada" görünür. Ya 3D kamerayı yükselt (4–6 m) ya da karakterleri ön plandaki zemine al.
+- `ground: {"type": "shadow"}` ile gölge fotoğrafın zeminine düşer; gece ve ikindi için `overlaySvg` içinde `blend: "multiply"` ile tam kare renk perdesi (ör. `#3a4f86`, opaklık 0.9) hem plakayı hem karakteri birlikte boyar.
+- Yerel ışık (ateş, fener) gereken seti dünyada ayrı bir yere koy (ör. x=12) ve `distance` sınırlı bir `point` ışığı oraya yerleştir; diğer sahneler etkilenmez.
+- Meshy idle kliplerinin bazıları gerinme ya da kol açma içerir. Kalabalıkta kullanmadan önce `--strip 0 12 --strip-step 0.5` ile bak.
+- GPU varsa `--gl gpu` SwiftShader'dan çok daha hızlıdır; bunu render logundaki `WebGL:` satırından kontrol et.
 
 ### 8.10 Meshy çıktısıyla örnek
 

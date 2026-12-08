@@ -80,7 +80,8 @@ def norm_materials(mats, where):
 
 
 MODEL_KEYS = {"id", "file", "position", "rotation", "scale", "fit", "framing", "lipsync", "clips", "tracks", "shading", "outline",
-              "castShadow", "receiveShadow", "inPlace", "t0", "t1", "show", "materials", "comment", "_comment", "notes"}
+              "castShadow", "receiveShadow", "inPlace", "t0", "t1", "show", "materials", "pose", "comment", "_comment", "notes"}
+POSE_KEYS = {"bone", "rot", "rotation", "t0", "t1", "fade", "fadeIn", "fadeOut", "ease", "weight", "comment", "_comment"}
 CLIP_KEYS = {"name", "clip", "t0", "t1", "start", "end", "from", "speed", "loop", "fade", "fadeIn",
              "fadeOut", "fadeEase", "weight", "inPlace", "comment", "_comment"}
 CAMERA_KEYS = {"keys", "orbit", "shake", "fov", "lens", "near", "far", "projection", "orthoHeight", "ease",
@@ -322,6 +323,24 @@ def norm_lipsync3d(ls, where: str, base_dir: Path, fps: float):
     return out
 
 
+def norm_pose(p, where: str, D: float) -> list:
+    """Additive bone rotations on top of the clip pose: head down, look aside, hand on a shoulder."""
+    out = []
+    for j, e in enumerate(as_list(p)):
+        w = f"{where}.pose[{j}]"
+        if not isinstance(e, dict):
+            die(f"{w}: object {{bone, rot, t0, t1, fade}} expected")
+        check_keys(e, POSE_KEYS, w)
+        if not e.get("bone"):
+            die(f"{w}: 'bone' is required (see --list-clips for names, e.g. mixamorigHead)")
+        fade = e.get("fade", 0.4)
+        out.append({"bone": str(e["bone"]), "rot": vec3(e.get("rot", e.get("rotation")), f"{w}.rot", [0, 0, 0]),
+                    "t0": num(e.get("t0", 0), f"{w}.t0"), "t1": num(e.get("t1", D), f"{w}.t1"),
+                    "fadeIn": num(e.get("fadeIn", fade), f"{w}.fadeIn"), "fadeOut": num(e.get("fadeOut", fade), f"{w}.fadeOut"),
+                    "ease": e.get("ease", "easeInOutSine"), "weight": num(e.get("weight", 1), f"{w}.weight")})
+    return out
+
+
 def norm_model(m: dict, i: int, base_dir: Path, D: float, default_ease: str, files: dict, fps: float = 24.0) -> dict:
     where = f"models[{i}]"
     check_keys(m, MODEL_KEYS, where)
@@ -372,6 +391,7 @@ def norm_model(m: dict, i: int, base_dir: Path, D: float, default_ease: str, fil
         "shading": m.get("shading"), "outline": outline,
         "castShadow": bool(m.get("castShadow", True)), "receiveShadow": bool(m.get("receiveShadow", False)),
         "materials": norm_materials(m.get("materials"), f"{where}.materials"),
+        "pose": norm_pose(m.get("pose"), where, D),
         "t0": t0, "t1": t1,
     }
     # coverage check: with no active clip a skinned character falls back to its bind pose
@@ -837,6 +857,11 @@ async function main() {
       }
       return o;
     });
+    M.pose = (m.pose || []).map(P => {            // additive bone rotations (pose overrides)
+      const bone = root.getObjectByName(P.bone);
+      if (!bone) fail(`model '${m.id}' pose: no bone '${P.bone}'. Bones: ${bones.join(', ') || '(none)'}`);
+      return { P, bone, base: bone.quaternion.clone(), fe: easeFn(P.ease) };
+    });
     for (const [k, v] of Object.entries(m.ch)) M.ch[k] = chan(v);
     byId[m.id] = M;
     info.models.push({ id: m.id, clips: g.animations.map(a => [a.name, +a.duration.toFixed(3)]), bones: bones.length });
@@ -867,6 +892,7 @@ async function main() {
       sg.action.setEffectiveWeight(w);
     }
     for (const o of M.lips) if (o.bone) o.bone.quaternion.copy(o.base);    // jaw: start from the bind pose
+    for (const o of M.pose) o.bone.quaternion.copy(o.base);                 // pose bones too (no accumulation)
     M.mixer.update(0);       // evaluate every action at the .time set above -- no internal clock
     for (const o of M.lips) {                      // lip-sync on top of the clip pose (~60 ms blend between shapes)
       const segs = o.L.segs; let cur = 'rest', prev = 'rest', u = 1;
@@ -887,6 +913,15 @@ async function main() {
           for (const [mesh, idx] of list) mesh.morphTargetInfluences[idx] = w;
         }
       }
+    }
+    for (const o of M.pose) {                      // pose overrides on top of clip + lip-sync, in bone space
+      const P = o.P; if (t < P.t0 || t > P.t1) continue;
+      let w = P.weight;
+      if (P.fadeIn > 0) w *= o.fe(clamp01((t - P.t0) / P.fadeIn));
+      if (P.fadeOut > 0) w *= o.fe(clamp01((P.t1 - t) / P.fadeOut));
+      if (w <= 0) continue;
+      o.bone.quaternion.multiply(new THREE.Quaternion().setFromEuler(
+        new THREE.Euler(P.rot[0] * w * D2R, P.rot[1] * w * D2R, P.rot[2] * w * D2R)));
     }
   }
 

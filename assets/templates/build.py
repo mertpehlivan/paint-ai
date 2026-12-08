@@ -76,7 +76,16 @@ def main():
 
     lines, end, fa = {}, 0.0, {"audio": [], "lipsync": [], "subtitles": []}
     if (HERE / "dialog.json").exists():
-        run(PY, SCRIPTS / "voice.py", "tts", "dialog.json", "--out", "ses", "--start", "0.8", "--gap", "0.6", *dflag)
+        # TTS costs credits: re-run only when dialog.json (or dry/real mode) changed, or with --retts
+        import hashlib
+        stamp = HERE / "ses/.dialog-hash"
+        h = hashlib.sha256((HERE / "dialog.json").read_bytes() + (b"dry" if dry else b"real")).hexdigest()
+        fresh = (HERE / "ses/manifest.json").exists() and stamp.exists() and stamp.read_text().strip() == h
+        if fresh and "--retts" not in sys.argv:
+            print("Ses: dialog.json değişmedi, mevcut TTS kullanılıyor (yeniden üretmek için --retts).")
+        else:
+            run(PY, SCRIPTS / "voice.py", "tts", "dialog.json", "--out", "ses", "--start", "0.8", "--gap", "0.6", *dflag)
+            stamp.write_text(h)
         man = json.loads((HERE / "ses/manifest.json").read_text(encoding="utf-8"))
         lines = {l["id"]: l for l in man["lines"]}
         end = max((l["t"] + l["duration"] for l in man["lines"]), default=0.0)

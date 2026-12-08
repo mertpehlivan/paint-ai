@@ -255,7 +255,7 @@ Plan alanları: `svg`, `duration` (zorunlu), `name`, `background`, `fit`, `trans
 "music": {"file": "muzik.mp3", "volume": 0.22, "fadeIn": 1, "fadeOut": 2}
 ```
 
-- Klip alanları: `file`, `t` (ya da `start`; başlama anı), `volume` (1), `fadeIn`, `fadeOut` (filmin sonuna göre), `from` (dosyanın içinde başlangıç noktası), `duration` (kırpma), `loop`.
+- Klip alanları: `file`, `t` (ya da `start`; başlama anı), `volume` (1), `fadeIn`, `fadeOut` (klipte `duration` varsa klibin sonuna, yoksa filmin sonuna göre), `from` (dosyanın içinde başlangıç noktası), `duration` (kırpma), `loop`.
 - `music`, varsayılan olarak döngüde çalar ve son 1.5 sn'de söner.
 - **Ducking**: `"music": {"file": "muzik.mp3", "volume": 0.35, "duck": 12, "duckRamp": 0.25}`. Her `audio` klibi çalarken müzik `duck` dB kısılır; `duckRamp` saniyede iner ve geri çıkar (klipler arasında 2×ramp'tan kısa boşluk varsa müzik kısık kalır). Konuşma altında 10–15 dB iyi bir başlangıçtır. Efekt klibi müziği kısmasın: o klibe `"noDuck": true`. Klip süresi `duration` alanından ya da ffprobe ile dosyadan okunur. `--html` oynatıcısı da aynı rampayla kısar.
 - Hepsi ffmpeg'de `adelay` ve `amix` ile tek seferde karıştırılır, film süresine kırpılır, ardından limiter ya da `loudness` uygulanır.

@@ -1457,8 +1457,9 @@ def audio_graph(norm: dict, first_input: int):
         if is_music and duck_expr:          # after adelay: t is film time
             f.append(f"volume=volume='{duck_expr}':eval=frame")
         fo = c.get("fadeOut", 1.5 if is_music else 0)
-        if fo:  # fade out towards the end of the film
-            f.append(f"afade=t=out:st={max(0.0, D - float(fo)):g}:d={float(fo):g}")
+        if fo:  # trimmed clip: fade out at the clip's own end; otherwise towards the end of the film
+            end = start + float(c["duration"]) if (c.get("duration") and not is_music) else D
+            f.append(f"afade=t=out:st={max(0.0, min(end, D) - float(fo)):g}:d={float(fo):g}")
         filters.append(",".join(f) + f"[a{i}]")
         labels.append(f"[a{i}]")
     if not labels:
