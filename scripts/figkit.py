@@ -219,17 +219,17 @@ EXPR = {
     "smile": dict(bi=-0.03, bo=-0.02, knit=0.0, arch=1.1, up=0.86, lo=1.45, cd=-0.075, mo=0.025, mw=1.1, press=False),
 }
 
-VIS = {
-    "A": dict(w=0.86, op=0.32, tt=0.05, tongue=True),
-    "E": dict(w=1.08, op=0.15, tt=0.045, tb=0.035),
-    "I": dict(w=1.1, op=0.075, tt=0.035, tb=0.03),
-    "O": dict(w=0.56, op=0.24, rnd=True, tt=0.02),
-    "U": dict(w=0.4, op=0.1, rnd=True, pout=True),
+VIS = {   # openings sized to read on a phone screen (a real jaw drop, not a slit)
+    "A": dict(w=0.9, op=0.42, tt=0.055, tongue=True),
+    "E": dict(w=1.12, op=0.26, tt=0.05, tb=0.04),
+    "I": dict(w=1.14, op=0.15, tt=0.045, tb=0.035),
+    "O": dict(w=0.6, op=0.34, rnd=True, tt=0.025),
+    "U": dict(w=0.44, op=0.17, rnd=True, pout=True),
     "MBP": dict(w=0.94, op=0.0, press=True),
-    "FV": dict(w=0.98, op=0.045, fv=True),
-    "L": dict(w=0.9, op=0.15, tt=0.04, tup=True),
-    "WQ": dict(w=0.5, op=0.12, rnd=True, pout=True),
-    "etc": dict(w=1.0, op=0.05, tt=0.024, tb=0.022),
+    "FV": dict(w=0.98, op=0.07, fv=True),
+    "L": dict(w=0.92, op=0.26, tt=0.045, tup=True),
+    "WQ": dict(w=0.52, op=0.2, rnd=True, pout=True),
+    "etc": dict(w=1.02, op=0.12, tt=0.035, tb=0.03),
 }
 
 

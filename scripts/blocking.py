@@ -11,6 +11,8 @@ Looks at every shot the way an assistant director would and reports what reads a
   LINEUP    4+ characters on one horizontal line, same size, evenly spaced (school-photo staging)
   STATIC    camera and every character stand still for longer than --max-hold seconds
   LONG      a shot is longer than --max-shot seconds
+  MUTE      a lip-synced line is heard while its speaker is on screen for less than half of it
+            (the audience hears talking and sees no mouth move: cut to the talker, keep reaction shots short)
   + pacing summary: shot count, average/median shot length, % of screen time with motion
 
 Characters are found by the attribute data-actor on their root <g>, which must be placed as
@@ -280,8 +282,44 @@ def main():
             prev_view, prev_pos = v, pos
             t += args.step
 
+    # ---- MUTE: every lip-synced line should mostly be seen being spoken
+    svg_text = {}
+    lines = {}                                  # one line may move several mouths (portrait + figure): group them
+    for ls in raw.get("lipsync") or []:
+        if not ls.get("alignment"):
+            continue
+        g = lines.setdefault((ls["alignment"], round(float(ls.get("t", 0)), 2)), {"alignment": ls["alignment"], "t": ls.get("t", 0), "ids": set()})
+        g["ids"] |= set((ls.get("visemes") or {}).values()) or {ls.get("layer")}
+    for ls in lines.values():
+        ids = ls["ids"] - {None}
+        ap_ = spec_path.parent / ls["alignment"]
+        if not ids or not ap_.exists():
+            continue
+        al = json.loads(ap_.read_text(encoding="utf8"))
+        words = al.get("words") or []
+        t0 = float(ls.get("t", 0))
+        d = float(al.get("duration") or (words[-1]["end"] if words else 0))
+        if d <= 0.3:
+            continue
+        seen, where = 0.0, None
+        for sc, rs in zip(norm["scenes"], raw_scenes):
+            a, b = max(t0, sc["start"]), min(t0 + d, sc["start"] + sc["duration"])
+            if b <= a or not rs.get("svg"):
+                continue
+            svgp = (spec_path.parent / rs["svg"]).resolve()
+            if svgp not in svg_text:
+                svg_text[svgp] = svgp.read_text(encoding="utf8") if svgp.exists() else ""
+            if any(f'id="{i}"' in svg_text[svgp] for i in ids):
+                seen += b - a
+            elif where is None:
+                where = sc
+        if seen < 0.5 * d and where is not None:
+            spk = "/".join(sorted({i.split("-agiz")[0] for i in ids}))
+            add("MUTE", where, t0 - where["start"],
+                f"'{spk}' speaks {d:.1f}s ({ap_.name}) but is on screen only {seen / d:.0%} of it: cut to the talker")
+
     errors = [f for f in findings if f["kind"] in ("HEADCUT", "NECKCUT", "DEPTH", "FACE")]
-    order = ["HEADCUT", "NECKCUT", "DEPTH", "FACE", "CROWD", "LINEUP", "STATIC", "LONG"]
+    order = ["HEADCUT", "NECKCUT", "DEPTH", "FACE", "MUTE", "CROWD", "LINEUP", "STATIC", "LONG"]
     findings.sort(key=lambda f: (order.index(f["kind"]), f["t"]))
     for f in findings:
         if args.quiet and f not in errors:

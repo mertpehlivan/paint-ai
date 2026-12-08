@@ -715,6 +715,9 @@ Kullanıcıların en çok şikâyet ettiği şey "çok bekleme, çok az animasyo
   kırpma), gözyaşı (`-yas`). Duygu ifadesi `expr` ile çizimde de değişir (neutral / worried / sad / stern / fear / smile).
 - **Tepki çekimi.** Önemli replikten sonra dinleyenin CU'su 1.5–2.5 sn: bakış kayar, kaş oynar, gerekirse gözyaşı.
 - **Portre hareketi.** Göğüs nefesi, baş salınımı, konuşurken başın küçük vurguları; kamera 3–5 sn'de %6–10 içeri itsin.
+- **Konuşan görünsün.** Bir satırın en az %50'sinde (ideal %60+) konuşanın ağzı ekranda olsun. Dinleyen ve ayrıntı çekimleri kalan kısımla sınırlı kalsın. Uzun dikte ya da anlatı satırını konuşan → ayrıntı → konuşan diye böl. `blocking.py` altındaki `MUTE` uyarısı bunu ölçer. Sonradan eklenen tempo kesmelerinden sonra yeniden çalıştır.
+- **Açıklık telefona göre.** Viseme açıklığı (portre ölçüsünde) yaklaşık şöyle: A ≈ 0.42, O ≈ 0.34, E/L ≈ 0.26, I ≈ 0.15, ünsüzler (`etc`) ≈ 0.12. Dişler ve ağız içi görünsün. Daha küçük açıklıklar 480p'de kapalı ağız gibi okunur. Kontrolü `film.py --strip` ile kelime içinden 1/12 sn aralıkla yap.
+- **Konuşma beden dili.** Her kelimede başta küçük bir vuruş olsun: portrede 4–6 px aşağı eğilme ve ±1.5° yatma, figürde ±4°. Vuruşlar pencereli ve toplamalı döngü olarak eklenir; `turn`/`look` key'leriyle çakışmaz (`stagekit.talk_pass`, `speaks()` verilen her satıra otomatik uygulanır).
 
 ---
 

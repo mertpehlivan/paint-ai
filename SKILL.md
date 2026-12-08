@@ -167,7 +167,7 @@ Sinema dilinin tam rehberi `docs/yonetmenlik.md`, `film.py` spec alanlarının t
    - **Animatik** (2 dakikadan uzun filmde şart, kısa filmde önerilir): kaba paneller + kamera key'leri + `voice.py --dry-run` + `film.py --scale 0.5`. Zamanlamayı burada kilitle, sonra ayrıntılı animasyona geç. `--still` karelerinden oluşan bir renk senaryosu şeridi duygusal yayı göstermeli. Ayrıntı: `docs/yonetmenlik.md` §2.
 3. **Sahne çizimi.** §3A'yı uygula. Oynayacak parçalar `<g id>` olsun, pivotları `(0,0)` noktasında. 16:9 için 1280×720 kullan ya da büyük bir tuvalde kamera `viewBox` ile kadrajla.
 4. **Ses önce, görüntü sonra.** `dialog.json` yaz ve `voice.py tts` çalıştır: önce `--dry-run`, kullanıcı onaylarsa gerçek ses. Zamanlar `ses/manifest.json` dosyasından gelir. Görüntü sese göre kurulur, tersi değil: `spec.template.json` içinde saniye yazma, `@l03`, `@l03.end+0.4` yaz.
-5. **Sahneleme kontrolü + önizleme.** Önce `python SKILL_DIR/scripts/blocking.py spec.json`: kesilen baş/boyun, yanlış derinlik, kapanan yüz, sıra dizilim, uzun çekim ve durgunluk raporlar; hata kalmayana kadar düzelt. Sonra `python build.py --preview` kontakt sayfası verir; kritik hareketi `film.py spec.json x --strip t0 t1` ile 0.2 sn aralıklarla incele. Sonuçları Read ile aç ve aşağıdaki ölçütlere göre eleştir.
+5. **Sahneleme kontrolü + önizleme.** Önce `python SKILL_DIR/scripts/blocking.py spec.json`: kesilen baş/boyun, yanlış derinlik, kapanan yüz, ekranda olmayan konuşan, sıra dizilim, uzun çekim ve durgunluk raporlar; hata kalmayana kadar düzelt. Sonra `python build.py --preview` kontakt sayfası verir; kritik hareketi `film.py spec.json x --strip t0 t1` ile 0.2 sn aralıklarla incele. Sonuçları Read ile aç ve aşağıdaki ölçütlere göre eleştir.
 6. **Tek düzeltme turu**, ardından tam render: `python build.py`. Sonsuz cilalama yapma.
 
 **Sinema dili: ölçülebilir kurallar**
@@ -240,7 +240,8 @@ Sinema dilinin tam rehberi `docs/yonetmenlik.md`, `film.py` spec alanlarının t
 - Kadrajı elle tahmin etme: figürlerin çekimdeki gerçek konumundan hesapla (`F(...)`), letterbox bandında baş payı bırak. Başı kesilen figüranı o çekimde gizle.
 - Ortalama çekim ≤ 4.5 sn, hiçbir çekim > 8 sn değil; uzun repliği kelime sınırlarında böl. Tam durgunluk ≤ 3.5 sn.
 - Her figürde nefes + göz kırpma + bakış + baş salınımı + boşta kol; her çekimde el kamerası sürüklenmesi ve en az bir oyunculuk fiili.
-- Her diyalog satırı konuşanın CU portresiyle (bulanık arka plan, viseme ağız, kaş/göz mimiği) ya da dinleyenin tepkisiyle verilsin.
+- Her diyalog satırı konuşanın CU portresiyle (bulanık arka plan, viseme ağız, kaş/göz mimiği) verilsin. Seyirci konuşmayı duyup ağız görmüyorsa "ağız oynamıyor" der: satırın en az yarısında konuşan ekranda olsun, dinleyen tepkisi ve ayrıntı (defter, el) çekimleri kalan yarıyı geçmesin. `blocking.py` bunu `MUTE` olarak yakalar. Tempo için sonradan eklenen kesmeler konuşanın çekiminin üstüne binmesin.
+- Ağız şekilleri telefon ekranında okunacak kadar açık olsun: gerçekçi küçük bir yarık 480p'de kapalı görünür. Kesinleştirmeden önce `--strip` ile kelime içinden 1/12 sn aralıkla kareler al ve kontrol et. `stagekit` her kelimeye konuşanın başında küçük bir vuruş ekler (`talk_pass`): geniş planda birkaç piksellik ağız da böylece konuşuyor görünür.
 
 *Oyunculuk ve animasyon.*
 - Dönüş sırası göz → baş (+0.1 sn) → gövde (+0.25 sn). Her karar anına elle bir göz kırpma ekle.
@@ -378,7 +379,7 @@ Her kuralın nedeni yanında. Neden önemli olduklarını bil; kör kural olarak
 | `scripts/svgexport.py` | Yayın SVG'si: id izolasyonu, erişilebilirlik, ondalık bütçesi, font ve SMIL uyarıları |
 | `scripts/svgkit.py` | SVG yardımcıları: konturlu uzuv, pivot, sünger kaya, bitki, bulut, doku, çerçeve, kartuş |
 | `scripts/film.py` | SVG + spec → MP4 (`--preview`, `--strip`, `--still`, `--workers`); `--html` oynatıcı, `--scroll` |
-| `scripts/blocking.py` | 2D sahneleme ve tempo denetimi: baş/boyun kesme, derinlik, yüz kapanması, kalabalık, sıra dizilim, durgunluk, uzun çekim |
+| `scripts/blocking.py` | 2D sahneleme ve tempo denetimi: baş/boyun kesme, derinlik, yüz kapanması, konuşan ekranda değil (MUTE), kalabalık, sıra dizilim, durgunluk, uzun çekim |
 | `scripts/stagekit.py` | 2D film sahneleme kütüphanesi: derinlik sıralı sahne, oyunculuk fiilleri, yaşam katmanı, otomatik kadraj, figüran temizliği, kelimede kesme, viseme dudak senkronu, spec yazıcı |
 | `scripts/figkit.py` | Ressamca anatomik figür (diz/dirsek bükülen uzuv, viseme ağız, kaş, bakış, ifade, oturma, poz) ve göğüs üstü portre |
 | `scripts/paintkit.py` | Gerçekçi 2D boyama yardımcıları: Defs, rölyef/doku filtreleri, fırça darbeleri, sırt/dağ, gök, bulut, ağaç, ev, kilise, cami, ateş, fener |

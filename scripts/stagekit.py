@@ -667,6 +667,37 @@ def lipsync_entries(all_ids):
     return out
 
 
+def talk_pass(load):
+    """Speech body language: every spoken word gets a small head beat on its speaker (portrait: nod + tilt,
+    figure: head turn), so a talker reads as talking even where the mouth is a few pixels in a wide shot.
+    Windowed additive loops: they ride on top of turn()/look() keys and the life pass."""
+    for lid, ids in SPEAK.items():
+        try:
+            words = load(lid).get("words") or []
+        except OSError:
+            continue
+        t0 = T(lid)
+        for sh in SHOTS:
+            for a in dict.fromkeys(ids):
+                act = ACT.get(sh.svg, {}).get(a)
+                if not act:
+                    continue
+                por = bool(act.get("portrait"))
+                for i, w in enumerate(words):
+                    a0, a1 = t0 + w["start"], t0 + w["end"]
+                    if a1 - a0 < 0.12 or a1 <= sh.t0 or a0 >= sh.t1:
+                        continue
+                    d = min(a1 - a0, 0.6)
+                    l0 = round(max(0.0, sh.L(a0)), 3)
+                    sg = 1 if i % 2 == 0 else -1
+                    win = dict(t0=l0, t1=round(l0 + d, 3), period=round(2 * d, 3), phase=0, ramp=0.04)
+                    if por:
+                        sh.loops.append(dict(layer=f"{a}-bas", type="oscillate", prop="y", amp=5.0, **win))
+                        sh.loops.append(dict(layer=f"{a}-bas", type="oscillate", prop="rotate", amp=1.4 * sg, **win))
+                    else:
+                        sh.loops.append(dict(layer=f"{a}-bas", type="oscillate", prop="rotate", amp=4.0 * sg, **win))
+
+
 # ============================================================== spec
 def build(title, out="spec.json", audio=None, extra=None, letterbox=2.39, size=(1920, 1080)):
     """Write every scene SVG and the film.py spec. audio: film-audio.json from voice.py (audio + subtitles);
@@ -675,6 +706,7 @@ def build(title, out="spec.json", audio=None, extra=None, letterbox=2.39, size=(
     for sc in SC.values():
         sc.write()
     SHOTS.sort(key=lambda s: s.t0)
+    talk_pass(lambda lid: json.loads((Path(aln_path(lid)) if Path(aln_path(lid)).is_absolute() else ROOT / aln_path(lid)).read_text(encoding="utf8")))
     for a, b in zip(SHOTS, SHOTS[1:]):
         assert abs(a.t1 - b.t0) < 1e-6, (a.svg, a.t0, a.t1, b.svg, b.t0)
         assert b.t1 - b.t0 > 0.4, ("shot shorter than 0.4 s", b.svg, b.t0, b.t1)
