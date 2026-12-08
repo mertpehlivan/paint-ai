@@ -14,7 +14,8 @@ How it works
    into per-property channels, scene start times computed, alignment files (ElevenLabs
    /with-timestamps format) turned into lip-sync intervals and subtitles.
 2. Every scene's SVG is inlined into one HTML page (ids are prefixed per scene so two
-   scenes may use the same drawing). Relative <image href> files are embedded as data URIs.
+   scenes may use the same drawing). Relative <image href> files are embedded once per page (base64 ->
+   one shared blob: URL), however many scenes reuse them.
 3. A small JS runtime in the page exposes applyFrame(t). It sets transform / opacity /
    viewBox / visibility for time t *from scratch* (no state carried between frames), so
    any frame can be rendered in any order -> deterministic output.
@@ -94,6 +95,27 @@ def svg_ids(text: str) -> set[str]:
     return set(re.findall(r'\sid\s*=\s*["\']([^"\']+)["\']', text))
 
 
+IMG_POOL: dict = {}    # absolute image path -> pool key (see pooled_images_html)
+
+
+def pooled_images_html() -> str:
+    """Embed each pooled image once (base64) and point every <image href="#pimgN"> at one shared blob: URL,
+    so the browser decodes it a single time however many scenes reuse it."""
+    if not IMG_POOL:
+        return ""
+    data = {}
+    for path, key in IMG_POOL.items():
+        p = Path(path)
+        mime = mimetypes.guess_type(str(p))[0] or "application/octet-stream"
+        data[key] = [mime, base64.b64encode(p.read_bytes()).decode()]
+    return ("<script>(() => { const P = " + json.dumps(data) + ", U = {};"
+            "for (const [k, [m, b]] of Object.entries(P)) { const s = atob(b), a = new Uint8Array(s.length);"
+            "for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);"
+            "U[k] = URL.createObjectURL(new Blob([a], {type: m})); }"
+            "for (const im of document.querySelectorAll('image')) { const h = im.getAttribute('href') || im.getAttribute('xlink:href') || '';"
+            "if (h[0] === '#' && U[h.slice(1)]) { im.setAttribute('href', U[h.slice(1)]); im.removeAttribute('xlink:href'); } } })();</script>")
+
+
 def prepare_svg(text: str, prefix: str, base_dir: Path) -> str:
     """Make an SVG safe to inline next to other scenes: strip prolog, prefix ids and
     every reference to them (url(#id), href="#id", #id in <style>), embed local images."""
@@ -129,9 +151,10 @@ def prepare_svg(text: str, prefix: str, base_dir: Path) -> str:
         if not p.exists():
             warn(f"image not found: {ref}")
             return m.group(0)
-        mime = mimetypes.guess_type(str(p))[0] or "application/octet-stream"
-        data = base64.b64encode(p.read_bytes()).decode()
-        return f'{m.group(1)}data:{mime};base64,{data}{m.group(3)}'
+        # pooled: every distinct file is embedded once per page and shared by all scenes that use it
+        # (a long film may reuse one painted background in dozens of shots)
+        key = IMG_POOL.setdefault(str(p), f"pimg{len(IMG_POOL)}")
+        return f'{m.group(1)}#{key}{m.group(3)}'
     text = re.sub(r'(<image\b[^>]*?(?:xlink:)?href\s*=\s*["\'])([^"\']+)(["\'])', embed_image, text, flags=re.S)
     return text.strip()
 
@@ -1227,7 +1250,7 @@ def build_html(norm: dict) -> str:
     W, H = norm["size"]
     scenes_html = "".join(
         f'<div class="scene" id="scene-{s["index"]}" style="background:{s["background"]};z-index:{s["index"] + 1}">{s["svg"]}</div>'
-        for s in norm["scenes"])
+        for s in norm["scenes"]) + pooled_images_html()
     page_spec = dict(norm)
     page_spec["scenes"] = [{k: v for k, v in s.items() if k != "svg"} for s in norm["scenes"]]
     page_spec.pop("clips", None)
