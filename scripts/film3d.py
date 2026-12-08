@@ -80,10 +80,10 @@ def norm_materials(mats, where):
 
 
 MODEL_KEYS = {"id", "file", "position", "rotation", "scale", "fit", "framing", "lipsync", "clips", "tracks", "shading", "outline",
-              "castShadow", "receiveShadow", "inPlace", "t0", "t1", "show", "materials", "pose", "attach", "comment", "_comment",
-              "notes"}
+              "castShadow", "receiveShadow", "inPlace", "t0", "t1", "show", "materials", "pose", "attach", "bob", "comment",
+              "_comment", "notes"}
 POSE_KEYS = {"bone", "rot", "rotation", "t0", "t1", "fade", "fadeIn", "fadeOut", "ease", "weight", "keys", "wave", "mode",
-             "comment", "_comment"}
+             "cycle", "comment", "_comment"}
 CLIP_KEYS = {"name", "clip", "t0", "t1", "start", "end", "from", "speed", "loop", "fade", "fadeIn",
              "fadeOut", "fadeEase", "weight", "inPlace", "comment", "_comment"}
 CAMERA_KEYS = {"keys", "orbit", "shake", "fov", "lens", "near", "far", "projection", "orthoHeight", "ease", "viewFrame",
@@ -351,14 +351,41 @@ def norm_pose(p, where: str, D: float) -> list:
             wv = e["wave"]
             wave = {"amp": vec3(wv.get("amp"), f"{w}.wave.amp", [0, 0, 0]), "period": num(wv.get("period", 1.0), f"{w}.wave.period"),
                     "phase": num(wv.get("phase", 0), f"{w}.wave.phase")}
+        cycle = None
+        if e.get("cycle"):                                  # looping keyframes over one period: walk, run, dance steps
+            cy = e["cycle"]
+            per = num(cy.get("period", 1.0), f"{w}.cycle.period")
+            if per <= 0:
+                die(f"{w}.cycle.period must be > 0")
+            ck = []
+            for k, kk in enumerate(cy.get("keys") or []):
+                if not isinstance(kk, (list, tuple)) or len(kk) != 2:
+                    die(f"{w}.cycle.keys[{k}]: [phase 0..1, [x, y, z]] expected")
+                ck.append([num(kk[0], f"{w}.cycle.keys[{k}][0]") % 1.0, vec3(kk[1], f"{w}.cycle.keys[{k}][1]", [0, 0, 0])])
+            if len(ck) < 2:
+                die(f"{w}.cycle.keys: at least 2 keys")
+            ck.sort(key=lambda k: k[0])
+            cycle = {"period": per, "phase": num(cy.get("phase", 0), f"{w}.cycle.phase"), "keys": ck}
         mode = e.get("mode", "add")
         if mode not in ("add", "set"):
             die(f"{w}.mode: 'add' (on top of the clip) or 'set' (replace the clip on this bone)")
         out.append({"bone": str(e["bone"]), "rot": vec3(e.get("rot", e.get("rotation")), f"{w}.rot", [0, 0, 0]),
-                    "keys": keys, "wave": wave, "mode": mode,
+                    "keys": keys, "wave": wave, "cycle": cycle, "mode": mode,
                     "t0": num(e.get("t0", 0), f"{w}.t0"), "t1": num(e.get("t1", D), f"{w}.t1"),
                     "fadeIn": num(e.get("fadeIn", fade), f"{w}.fadeIn"), "fadeOut": num(e.get("fadeOut", fade), f"{w}.fadeOut"),
                     "ease": e.get("ease", "easeInOutSine"), "weight": num(e.get("weight", 1), f"{w}.weight")})
+    return out
+
+
+def norm_bob(b, where: str, D: float) -> list:
+    """Vertical body bob added to the model's y: [{t0, t1, amp, period, phase (0..1), fade}] (procedural walks)."""
+    out = []
+    for j, e in enumerate(as_list(b)):
+        w = f"{where}.bob[{j}]"
+        check_keys(e, {"t0", "t1", "amp", "period", "phase", "fade", "comment"}, w)
+        out.append({"t0": num(e.get("t0", 0), f"{w}.t0"), "t1": num(e.get("t1", D), f"{w}.t1"), "amp": num(e.get("amp", 0.03), f"{w}.amp"),
+                    "period": max(1e-3, num(e.get("period", 0.55), f"{w}.period")), "phase": num(e.get("phase", 0), f"{w}.phase"),
+                    "fade": num(e.get("fade", 0.3), f"{w}.fade")})
     return out
 
 
@@ -425,6 +452,7 @@ def norm_model(m: dict, i: int, base_dir: Path, D: float, default_ease: str, fil
         "materials": norm_materials(m.get("materials"), f"{where}.materials"),
         "pose": norm_pose(m.get("pose"), where, D),
         "attach": norm_attach(m.get("attach"), where),
+        "bob": norm_bob(m.get("bob"), where, D),
         "t0": t0, "t1": t1,
     }
     # coverage check: with no active clip a skinned character falls back to its bind pose
@@ -905,6 +933,11 @@ async function main() {
   function applyModel(M, t) {
     const m = M.m, h = M.holder;
     h.position.fromArray(M.ch.position ? sampleV(M.ch.position, t) : m.position);
+    for (const b of (m.bob || [])) {               // procedural walk bob (up at mid-stance, down at each contact)
+      if (t < b.t0 || t > b.t1) continue;
+      const f = b.fade > 0 ? Math.min(clamp01((t - b.t0) / b.fade), clamp01((b.t1 - t) / b.fade)) : 1;
+      h.position.y += f * b.amp * Math.sin(2 * PI * ((t - b.t0) / b.period + b.phase));
+    }
     const r = M.ch.rotation ? sampleV(M.ch.rotation, t) : m.rotation;
     h.rotation.set(r[0] * D2R, r[1] * D2R, r[2] * D2R);
     h.scale.fromArray(M.ch.scale ? sampleV(M.ch.scale, t) : m.scale);
@@ -960,6 +993,15 @@ async function main() {
         if (t <= K[0].t) r = K[0].rot; else if (t >= K[K.length - 1].t) r = K[K.length - 1].rot;
         else { while (K[i + 1].t < t) i++; const u = o.ke[i + 1]((t - K[i].t) / Math.max(1e-6, K[i + 1].t - K[i].t));
                r = K[i].rot.map((x, j) => x + (K[i + 1].rot[j] - x) * u); }
+      }
+      if (P.cycle) {                              // looping keys, Catmull-Rom through the wrapped neighbours
+        const C = P.cycle, K = C.keys, n = K.length;
+        const ph = (((t - P.t0) / C.period + C.phase) % 1 + 1) % 1;
+        let i = n - 1; for (let k = 0; k < n; k++) if (K[k][0] <= ph) i = k;
+        const j = (i + 1) % n, h = (i - 1 + n) % n, l = (j + 1) % n;
+        const p0 = K[i][0], p1 = K[j][0] + (j <= i ? 1 : 0), u = (ph + (ph < p0 ? 1 : 0) - p0) / Math.max(1e-6, p1 - p0);
+        const cr = (a, b, c, d) => 0.5 * ((2 * b) + (-a + c) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (-a + 3 * b - 3 * c + d) * u * u * u);
+        r = r.map((x, q) => x + cr(K[h][1][q], K[i][1][q], K[j][1][q], K[l][1][q]));
       }
       if (P.wave) { const s = Math.sin(2 * PI * (t - P.t0) / P.wave.period + P.wave.phase * D2R); r = r.map((x, j) => x + P.wave.amp[j] * s); }
       if (P.mode === 'set') {                       // replace the clip on this bone: bind pose * rot, blended by w
