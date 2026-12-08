@@ -80,11 +80,13 @@ def norm_materials(mats, where):
 
 
 MODEL_KEYS = {"id", "file", "position", "rotation", "scale", "fit", "framing", "lipsync", "clips", "tracks", "shading", "outline",
-              "castShadow", "receiveShadow", "inPlace", "t0", "t1", "show", "materials", "pose", "comment", "_comment", "notes"}
-POSE_KEYS = {"bone", "rot", "rotation", "t0", "t1", "fade", "fadeIn", "fadeOut", "ease", "weight", "comment", "_comment"}
+              "castShadow", "receiveShadow", "inPlace", "t0", "t1", "show", "materials", "pose", "attach", "comment", "_comment",
+              "notes"}
+POSE_KEYS = {"bone", "rot", "rotation", "t0", "t1", "fade", "fadeIn", "fadeOut", "ease", "weight", "keys", "wave", "mode",
+             "comment", "_comment"}
 CLIP_KEYS = {"name", "clip", "t0", "t1", "start", "end", "from", "speed", "loop", "fade", "fadeIn",
              "fadeOut", "fadeEase", "weight", "inPlace", "comment", "_comment"}
-CAMERA_KEYS = {"keys", "orbit", "shake", "fov", "lens", "near", "far", "projection", "orthoHeight", "ease",
+CAMERA_KEYS = {"keys", "orbit", "shake", "fov", "lens", "near", "far", "projection", "orthoHeight", "ease", "viewFrame",
                "comment", "_comment"}
 STYLE_KEYS = {"shading", "toonSteps", "toonRamp", "outline", "grain", "palette", "paletteMix",
               "toneMapping", "exposure", "saturation", "contrast", "brightness", "shadows", "bloom", "vignette",
@@ -226,6 +228,10 @@ def norm_vec_track(keys_or_track, where: str, default_ease: str, props: dict) ->
                 val = point_ref(v, f"{where}.{name}")
             elif kind == "lens":
                 val = [lens_fov(num(v, f"{where}.{name}"))]
+            elif kind == "rect":
+                if not (isinstance(v, (list, tuple)) and len(v) == 4):
+                    die(f"{where}.{name} must be [x, y, w, h]")
+                val = [num(x, f"{where}.{name}") for x in v]
             else:
                 val = [num(v, f"{where}.{name}")]
             ch.setdefault(cname, []).append({"t": t, "v": val, "e": e})
@@ -237,7 +243,8 @@ MODEL_PROPS = {"position": ("position", "vec3"), "pos": ("position", "vec3"),
                "scale": ("scale", "scale")}
 CAMERA_PROPS = {"position": ("position", "point"), "pos": ("position", "point"),
                 "target": ("target", "point"), "lookAt": ("target", "point"),
-                "fov": ("fov", "num"), "lens": ("fov", "lens"), "orthoHeight": ("orthoHeight", "num"), "roll": ("roll", "num")}
+                "fov": ("fov", "num"), "lens": ("fov", "lens"), "orthoHeight": ("orthoHeight", "num"), "roll": ("roll", "num"),
+                "view": ("view", "rect")}
 
 
 def norm_bloom(b):
@@ -334,11 +341,36 @@ def norm_pose(p, where: str, D: float) -> list:
         if not e.get("bone"):
             die(f"{w}: 'bone' is required (see --list-clips for names, e.g. mixamorigHead)")
         fade = e.get("fade", 0.4)
+        keys = []
+        for k, kk in enumerate(e.get("keys") or []):      # keyframed rotation (absolute film time)
+            keys.append({"t": num(kk.get("t"), f"{w}.keys[{k}].t"), "rot": vec3(kk.get("rot"), f"{w}.keys[{k}].rot", [0, 0, 0]),
+                         "ease": kk.get("ease", "easeInOutSine")})
+        keys.sort(key=lambda k: k["t"])
+        wave = None
+        if e.get("wave"):                                   # periodic motion added on top: hoeing, rocking, nodding
+            wv = e["wave"]
+            wave = {"amp": vec3(wv.get("amp"), f"{w}.wave.amp", [0, 0, 0]), "period": num(wv.get("period", 1.0), f"{w}.wave.period"),
+                    "phase": num(wv.get("phase", 0), f"{w}.wave.phase")}
+        mode = e.get("mode", "add")
+        if mode not in ("add", "set"):
+            die(f"{w}.mode: 'add' (on top of the clip) or 'set' (replace the clip on this bone)")
         out.append({"bone": str(e["bone"]), "rot": vec3(e.get("rot", e.get("rotation")), f"{w}.rot", [0, 0, 0]),
+                    "keys": keys, "wave": wave, "mode": mode,
                     "t0": num(e.get("t0", 0), f"{w}.t0"), "t1": num(e.get("t1", D), f"{w}.t1"),
                     "fadeIn": num(e.get("fadeIn", fade), f"{w}.fadeIn"), "fadeOut": num(e.get("fadeOut", fade), f"{w}.fadeOut"),
                     "ease": e.get("ease", "easeInOutSine"), "weight": num(e.get("weight", 1), f"{w}.weight")})
     return out
+
+
+def norm_attach(a, where: str):
+    """Carry this model in another model's bone (a book in a hand): {to, bone, offset, rot}."""
+    if not a:
+        return None
+    check_keys(a, {"to", "bone", "offset", "rot", "comment"}, f"{where}.attach")
+    if not a.get("to") or not a.get("bone"):
+        die(f"{where}.attach: 'to' (model id) and 'bone' are required")
+    return {"to": str(a["to"]), "bone": str(a["bone"]), "offset": vec3(a.get("offset"), f"{where}.attach.offset", [0, 0, 0]),
+            "rot": vec3(a.get("rot"), f"{where}.attach.rot", [0, 0, 0])}
 
 
 def norm_model(m: dict, i: int, base_dir: Path, D: float, default_ease: str, files: dict, fps: float = 24.0) -> dict:
@@ -392,6 +424,7 @@ def norm_model(m: dict, i: int, base_dir: Path, D: float, default_ease: str, fil
         "castShadow": bool(m.get("castShadow", True)), "receiveShadow": bool(m.get("receiveShadow", False)),
         "materials": norm_materials(m.get("materials"), f"{where}.materials"),
         "pose": norm_pose(m.get("pose"), where, D),
+        "attach": norm_attach(m.get("attach"), where),
         "t0": t0, "t1": t1,
     }
     # coverage check: with no active clip a skinned character falls back to its bind pose
@@ -488,7 +521,7 @@ def shot_keys(keys: list, cam: dict, first_model) -> list:
     return out
 
 
-def norm_camera(cam, D: float, default_ease: str, first_model=None) -> dict:
+def norm_camera(cam, D: float, default_ease: str, first_model=None, size=None) -> dict:
     if cam is None:
         cam = {}
     if isinstance(cam, list):
@@ -522,7 +555,8 @@ def norm_camera(cam, D: float, default_ease: str, first_model=None) -> dict:
                        "roll": num(s.get("roll", 0.4), "shake.roll"), "ramp": num(s.get("ramp", 0.3), "shake.ramp"),
                        "seed": num(s.get("seed", j), "shake.seed")})
     fov0 = lens_fov(num(cam["lens"], "camera.lens")) if "lens" in cam else num(cam.get("fov", 35), "camera.fov")
-    return {"projection": proj, "fov": fov0,
+    vf = cam.get("viewFrame", size or [1280, 720])
+    return {"projection": proj, "fov": fov0, "viewFrame": [num(vf[0], "camera.viewFrame"), num(vf[1], "camera.viewFrame")],
             "near": num(cam.get("near", 0.05), "camera.near"), "far": num(cam.get("far", 500), "camera.far"),
             "orthoHeight": None if cam.get("orthoHeight") is None else num(cam["orthoHeight"], "camera.orthoHeight"),
             "ch": ch, "orbits": orbits, "shakes": shakes}
@@ -610,7 +644,7 @@ def normalize3d(spec: dict, base_dir: Path) -> dict:
     ids = [m["id"] for m in models]
     if len(set(ids)) != len(ids):
         die(f"model ids must be unique: {ids}")
-    camera = norm_camera(spec.get("camera"), D, default_ease, ids[0] if ids else None)
+    camera = norm_camera(spec.get("camera"), D, default_ease, ids[0] if ids else None, spec.get("size", [1280, 720]))
     refs = [v for ch in camera["ch"].values() for k in ch for v in [k["v"]] if isinstance(v, dict)]
     refs += [o[x] for o in camera["orbits"] for x in ("center", "target") if isinstance(o[x], dict)]
     for r in refs:
@@ -860,7 +894,7 @@ async function main() {
     M.pose = (m.pose || []).map(P => {            // additive bone rotations (pose overrides)
       const bone = root.getObjectByName(P.bone);
       if (!bone) fail(`model '${m.id}' pose: no bone '${P.bone}'. Bones: ${bones.join(', ') || '(none)'}`);
-      return { P, bone, base: bone.quaternion.clone(), fe: easeFn(P.ease) };
+      return { P, bone, base: bone.quaternion.clone(), fe: easeFn(P.ease), ke: (P.keys || []).map(k => easeFn(k.ease)) };
     });
     for (const [k, v] of Object.entries(m.ch)) M.ch[k] = chan(v);
     byId[m.id] = M;
@@ -920,8 +954,19 @@ async function main() {
       if (P.fadeIn > 0) w *= o.fe(clamp01((t - P.t0) / P.fadeIn));
       if (P.fadeOut > 0) w *= o.fe(clamp01((P.t1 - t) / P.fadeOut));
       if (w <= 0) continue;
-      o.bone.quaternion.multiply(new THREE.Quaternion().setFromEuler(
-        new THREE.Euler(P.rot[0] * w * D2R, P.rot[1] * w * D2R, P.rot[2] * w * D2R)));
+      let r = P.rot;
+      if (P.keys && P.keys.length) {               // keyframed bone animation
+        const K = P.keys; let i = 0;
+        if (t <= K[0].t) r = K[0].rot; else if (t >= K[K.length - 1].t) r = K[K.length - 1].rot;
+        else { while (K[i + 1].t < t) i++; const u = o.ke[i + 1]((t - K[i].t) / Math.max(1e-6, K[i + 1].t - K[i].t));
+               r = K[i].rot.map((x, j) => x + (K[i + 1].rot[j] - x) * u); }
+      }
+      if (P.wave) { const s = Math.sin(2 * PI * (t - P.t0) / P.wave.period + P.wave.phase * D2R); r = r.map((x, j) => x + P.wave.amp[j] * s); }
+      if (P.mode === 'set') {                       // replace the clip on this bone: bind pose * rot, blended by w
+        const q = o.base.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(r[0] * D2R, r[1] * D2R, r[2] * D2R)));
+        o.bone.quaternion.slerp(q, Math.min(1, w));
+      } else o.bone.quaternion.multiply(new THREE.Quaternion().setFromEuler(
+        new THREE.Euler(r[0] * w * D2R, r[1] * w * D2R, r[2] * w * D2R)));
     }
   }
 
@@ -1087,6 +1132,10 @@ async function main() {
     if (roll + sr) camera.rotateZ((roll + sr) * D2R);
     if (sx || sy) { camera.translateX(sx); camera.translateY(sy); }
     if (persp) camera.fov = fov;
+    if (persp && camCh.view) {   // lens shift: show this sub-rectangle of the full frame (matches a cropped photo plate)
+      const v = sampleV(camCh.view, t), [vw, vh] = C.viewFrame;
+      camera.setViewOffset(vw, vh, v[0], v[1], v[2], v[3]);
+    }
     else { const hh = oh / 2, hw = hh * W / H; camera.left = -hw; camera.right = hw; camera.top = hh; camera.bottom = -hh; }
     camera.updateProjectionMatrix(); camera.updateMatrixWorld();
   }
@@ -1172,8 +1221,20 @@ async function main() {
           gl_FragColor = vec4(c.rgb * mix(1.0, v, amt), c.a); }` }));
   }
 
+  const _ap = new THREE.Vector3(), _aq = new THREE.Quaternion(), _as = new THREE.Vector3();
+  function applyAttach(M) {                         // props ride in a bone of another model (scale of the bone ignored)
+    const A = M.m.attach, P = byId[A.to];
+    if (!P) fail(`model '${M.m.id}' attach: no model '${A.to}'`);
+    if (!M.abone) { M.abone = P.root.getObjectByName(A.bone); if (!M.abone) fail(`model '${M.m.id}' attach: '${A.to}' has no bone '${A.bone}'`); }
+    P.holder.updateMatrixWorld(true);
+    M.abone.matrixWorld.decompose(_ap, _aq, _as);
+    M.holder.position.copy(new THREE.Vector3().fromArray(A.offset).applyQuaternion(_aq).add(_ap));
+    M.holder.quaternion.copy(_aq).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(A.rot[0] * D2R, A.rot[1] * D2R, A.rot[2] * D2R)));
+    M.holder.visible = M.holder.visible && P.holder.visible;
+  }
   function frame3d(t) {
     for (const M of models) applyModel(M, t);
+    for (const M of models) if (M.m.attach) applyAttach(M);
     scene.updateMatrixWorld(true);
     applyCamera(t);
     if (composer) composer.render();

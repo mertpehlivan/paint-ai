@@ -52,6 +52,7 @@ Bu belge paint-ai'ye eklenecek "3D film" modülünün başvuru kaynağıdır. Me
   - [8.10 Meshy çıktısıyla örnek](#810-meshy-çıktısıyla-örnek)
   - [8.11 Sınırlar](#811-sınırlar)
   - [8.12 Sorun giderme (film3d.py)](#812-sorun-giderme-film3dpy)
+  - [8.13 Fotoğraf plakası üstüne 3D karakter](#813-fotoğraf-plakası-üstüne-3d-karakter-sabit-kamera-düzeni)
 <!-- /toc -->
 
 ## 1. Meshy nedir
@@ -711,7 +712,8 @@ Bilinmeyen alanlar, film.py'de olduğu gibi **uyarı** verir.
 | `castShadow`, `receiveShadow` | `true`, `false` | Gölge ayarları. |
 | `materials` | `{}` | GLB materyallerini adla yeniden boyar: `{"Main": {"color": "#d42a35", "emissive": "#2a0004"}, "*": "#888"}`. Alanlar: `color`, `emissive`, `emissiveIntensity`, `metalness`, `roughness`, `opacity`, `keepMap` (doku haritasını koru; varsayılan `color` verilince doku kaldırılır). Materyal adları `--list-clips` çıktısında. `"*"` adı geçmeyen tüm materyaller. |
 | `show` (ya da `t0`/`t1`) | tüm film | `[t0, t1]`: model yalnız bu aralıkta görünür. |
-| `pose` | — | Klip pozunun **üstüne eklenen** kemik dönüşleri (kemik uzayında, derece): `[{"bone": "mixamorigHead", "rot": [25, 0, 0], "t0": 12, "t1": 18, "fade": 0.8, "ease": "easeInOutSine", "weight": 1}]`. Yüz kemiği olmayan Meshy karakterinde duygu bedenle verilir: baş eğme (x +20–30), başka yöne bakma (y ±25), omuz düşürme. `fade` (ya da `fadeIn`/`fadeOut`) giriş-çıkış süresidir. Kemik adları `--list-clips` çıktısında. |
+| `pose` | — | Kemik dönüşleri (kemik uzayında, derece): `[{"bone": "mixamorigHead", "rot": [25, 0, 0], "t0": 12, "t1": 18, "fade": 0.8, "ease": "easeInOutSine", "weight": 1}]`. Yüz kemiği olmayan Meshy karakterinde duygu bedenle verilir: baş eğme (x +20–30), başka yöne bakma (y ±25), omuz düşürme. `fade` (ya da `fadeIn`/`fadeOut`) giriş-çıkış süresidir. Kemik adları `--list-clips` çıktısında. Ek alanlar: `keys` (zamanla değişen dönüş: `[{"t": 12, "rot": [0,0,0]}, {"t": 13, "rot": [40,0,0], "ease": "easeOutSine"}]`, `rot` yerine geçer), `wave` (`{"amp": [14,0,0], "period": 1.7, "phase": 0}`: `rot`'un üstüne sinüs salınımı; kazma, kürek, sallanma döngüsü), `mode` (`"add"` varsayılan: klibin üstüne eklenir; `"set"`: kemik bağlama pozu · `rot` olur ve klibi o kemikte ezer; oturma, diz çökme gibi klibin bacakları hiç tutmaması gereken pozlar için). Klip kütüphanesinde sahneye uyan hareket yoksa (oturmak, kazma sallamak, kitap okumak, yaka düzeltmek) klip yerine bunlarla poz kur: bkz. §8.13. |
+| `attach` | — | Prop'u (kitap, çapa, defter) başka bir modelin kemiğine bağlar: `{"to": "papaz-3", "bone": "mixamorigLeftHand", "offset": [0, 0.08, 0.05], "rot": [0, 0, 90]}`. `offset` ve `rot` kemik uzayında (metre, derece). Kemiğin ölçeği yok sayılır, prop kendi boyunda kalır. Prop'un `show` aralığı sahibinin aralığına eşit olmalı. |
 
 **`clips[]` segmenti:**
 
@@ -742,6 +744,7 @@ Liste olarak yazılırsa key listesidir. Nesne olarak yazılırsa:
 | `near`, `far` | 0,05, 500 | Kırpma düzlemleri. |
 | `orbit` | — | Nesne ya da liste: `{"center", "radius", "radiusEnd", "height", "heightEnd", "startDeg", "endDeg", "t0", "t1", "ease": "linear", "target", "fov"}`. Kamera konumu `center + [R·sin θ, h, R·cos θ]` formülüyle bulunur. θ=0 kamerayı +Z'ye, yani karakterin önüne koyar. `center` verilmezse ilk modelin gövde ortası kullanılır, `radius` verilmezse model kadraja sığacak şekilde hesaplanır. Orbit, aralığı içinde key'leri ezer. Hiç key yoksa aralığın dışında en yakın orbitin uç pozunda kalır. `radiusEnd` ile yaklaşma (dolly), `heightEnd` ile vinç hareketi eklenir. |
 | `shake` | — | Nesne ya da liste: `{"t0", "t1", "amp": 0.03, "freq": 1.5, "roll": 0.4, "ramp": 0.3, "seed"}`. Sabit formüllü sinüs toplamıdır, `Math.random` kullanılmaz; deterministiktir. `amp` dünya birimiyle verilir, `roll` dereceyle. |
+| `viewFrame` + key'de `view` | — | Lens kaydırma (three.js `setViewOffset`): `"viewFrame": [1920, 1080]` tam kareyi tanımlar, key'deki `"view": [x, y, w, h]` o karenin hangi dikdörtgeninin ekrana geleceğini söyler; key'ler arasında doğrusal karışır. Kamera yerinden ve açısından oynamadan kırpma, pan ve zoom yapar. Fotoğraf plakası üstünde ayakların zemine yapışık kalmasının yolu budur: bkz. §8.13. |
 
 **Otomatik kadraj (`shot`):** konum yazmak yerine plan ölçeği ver: `{"t": 4, "shot": "medium", "subject": "robot", "angle": "low", "azimuth": 30, "lens": 50, "dutch": 0}`. Kamera öznenin kutusundan hesaplanır ve özne yürürse onu izler.
 - `shot`: `establishing` (görünen yükseklik = 6 × özne boyu), `wide` (2.2×), `full` (1.25×, baştan ayağa), `medium-full`/`cowboy` (0.85×, dizden yukarı), `medium` (0.62×, belden yukarı), `medium-close` (0.42×, göğüsten yukarı), `close` (0.26×, baş ve omuz), `extreme-close` (0.12×, gözler). `establishing`, `wide`, `full` özneyi ortalar; diğerleri başın üstünde %8 boşluk bırakır.
@@ -884,3 +887,28 @@ Senaryo: §4'teki iş akışıyla bir yeniçeri üretildi, riglendi ve animasyon
 | Karakter kaymış, ayaklar zemine gömülü ya da havada | `position[1]` ve `scale` değerlerini ayarla; Meshy'de `height_meters` kullan. `--still` çıktısında loglanan `size` değerine bak. |
 | Karakter kameraya sırtını dönüyor | glTF'de ön yön +Z'dir. `rotation: [0, 180, 0]` ya da orbit `startDeg` değerini ayarla. |
 | SVG arka planın üstünde zemin ızgarası ya da disk kenarı görünüyor | SVG arka planla `ground: {"type": "shadow"}` kullan, `grid` kapalı kalsın. |
+
+### 8.13 Fotoğraf plakası üstüne 3D karakter (sabit kamera düzeni)
+
+Arka plan bir fotoğraf ya da yapay zekâ görseliyse (`backgroundSvg` içinde `<image>`), 3D kamerayı her çekimde serbestçe oynatmak karakterleri havada bırakır, boylarını tutarsız yapar ve yürüyüşü resmin dışına taşır: fotoğrafın kendi kamerası sabittir, 3D kamera da öyle olmalı. Kural seti:
+
+1. **Plakayı kalibre et.** Her plaka için ölç ve bir tabloya yaz:
+   - `HORIZON`: göz hizasındaki ufuk çizgisi (plaka px, y). Kapı, pencere ve çatı çizgilerinin kaçış noktasından bulunur.
+   - `CAM_H`: fotoğraf kamerasının zeminden yüksekliği (m). Bilinen bir yükseklikle sınanır: 2 m'lik kapının üstü ufkun ne kadar altında ya da üstünde?
+   - `WALK`: karakterlerin basabileceği zemin poligonu (plaka px). Alt kenarı kadrajın altına uzat (ör. y=4000): ön plan kadrajın altında da devam eder.
+   - `OCCL`: arkasında kimsenin durmaması gereken nesneler (kuyu, çit, tezgâh): `(x0, x1, taban_y)`.
+   Poligonu plakanın üstüne yarı saydam boyayıp Read ile bak; yürünemez yere taşan köşe bırakma.
+2. **Kamerayı sabitle.** Kamera `(RIG_X, CAM_H, 0)` noktasında, `(RIG_X, CAM_H, −10)` noktasına düz bakar, lens 24 mm. Tam genişlikte plakanın odak uzaklığı piksel cinsinden F = 1080 olur (1920×1080, 24 mm). Farklı plakalar dünyada ayrı yerlere konabilir (`RIG_X`): bir sahnenin ateş ışığı diğerine değmez.
+3. **Piksel ↔ zemin dönüşümü.** Plakada (u, v) pikselindeki zemin noktası:
+   `z = −F · CAM_H / (v − HORIZON)`, `x = RIG_X + (u − 960) · (−z) / F`. Tersi: `v = HORIZON + F · CAM_H / (−z)`, `u = 960 + F · (x − RIG_X) / (−z)`. Karakterleri **plaka pikseliyle** yerleştir (`P(u, v)`): ayak, fotoğrafta tam istediğin taşa basar. Kamera yüksekliği sabit olduğu için boy da kendiliğinden doğru çıkar.
+4. **Çekim = kırpma dikdörtgeni.** Bir çekim yalnız plakanın bir dikdörtgenini seçer: merkez (cx, cy) ve lens (genişlik = 1920 · 24 / lens). Aynı dikdörtgen iki katmana birden verilir: 2D plaka kamerasına `viewBox` olarak, 3D kameraya `view` olarak (`"viewFrame": [1920, 1080]`; y'ye `HORIZON − 540` farkı eklenir, çünkü 3D kamera ufku karenin ortasına koyar). Pan ve zoom iki katmanda aynı key'lerle canlanır. Ters açı (karşı çekim) yok: plakanın arkası çekilmemiştir. Ters açı gerekiyorsa ayrı plaka üret.
+5. **Yürüyüş yolu.** Yolu dünya poligonu olarak yaz, karakteri sabit hızda yay uzunluğu boyunca yürüt (yürüme 0.9–1.3 m/s, koşu 2.5–4); yön `atan2(dx, dz)`, köşelerde ±0.35 sn'lik dönüş. Yürüyüş klibi varsa `inPlace: true`. Konvoy için aynı yolu `gap` metre aralıkla paylaştır; yolun ucundan önce ve sonra uzatılmış doğru kullanılır, kimse yolun ucunda yığılmaz.
+6. **Denetleyici (render'dan önce).** Spec'i yazan betik her 0.25 sn'de her karakterin ayağını plakaya izdüşürsün; ayak görünür kadrajdaysa (kırpma ±70 px, letterbox bandı içinde) `WALK` içinde olmalı ve bir `OCCL` nesnesinin arkasında olmamalı. Ayrıca hareket eden her karakterin o aralıkta yürüyüş/koşu klibi olmalı ve hız gerçekçi aralıkta kalmalı. Sorun varsa betik durur; render'a yalnız temiz spec gider.
+7. **Kontrol kareleri.** Her sahneden 1–2 kare (`--still`), 2'li ızgara halinde. Bak: ayak zeminde mi, gölge ayağın altında mı, baş kırpılıyor mu (kamera 1.6–1.8 m'de ve karakter 1.9 m ise yakından geçerken başı ufkun üstüne çıkar; yolu geri çek ya da kırpmayı yükselt).
+
+**Klip yetmezse poz kur.** Meshy animasyon kütüphanesi sınırlıdır: köylü çapa sallamaz, papaz kitap okumaz, çocuk ateş başında oturmaz. Uymayan klip komik durur. Bir bekleme klibi (Idle) + `pose` ile hareket kurulur. Mixamo iskeletinde denenmiş eksenler: `RightArm` +X kolu öne kaldırır, +Z gövdeye yaklaştırır; `ForeArm` X ve Z dirseği büker; `UpLeg` −X uyluğu öne alır; `Leg` +X dizi büker; `Spine` +X öne eğer; `Hips` Z yana yatırır. Reçeteler (derece):
+- **Oturma / çömelme** (`mode: "set"`): UpLeg [−95, 0, ∓8], Leg [115, 0, 0], Foot [−20, 0, 0]; Spine +18, kollar [45, 0, ∓10], önkol [0, 0, ∓45]. Modeli `0.40 × boy` kadar aşağı indir (`position` y).
+- **Kazma / çapa**: Spine [22] + `wave` 14, Spine1 [8] + `wave` 6, kollar [55, 0, ±25] + `wave` −38, önkol [0, 0, ±30], baş −10; `period` 1.7 sn. Çapayı `attach` ile sağ ele bağla.
+- **Okuma**: LeftArm [50, 0, −15], LeftForeArm [0, 0, −70], RightArm [35, 0, 20], RightForeArm [0, 0, 60], Head +22, Neck +8; kitabı sol ele bağla.
+- **Yaka düzeltme** (anne, veda): RightArm [80, 0, 10], RightForeArm [0, 0, 18], RightHand [0, 0, 15].
+Önce bir "poz laboratuvarı" spec'i kur: aynı modeli yan yana 4–6 kez koy, her birine bir aday poz ver, tek kare al ve bak. Eksen işaretleri modelden modele değişebilir. Basit prop'lar (kitap, defter, sap + bıçak) betikle kutu GLB olarak üretilebilir; kredi harcamaz.
