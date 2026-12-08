@@ -655,6 +655,67 @@ karşı tarafın tepkisini bekler.
 - 3D jest çapraz geçişi: A `t1`/`fadeOut` ile B `t0`/`fadeIn` arasında örtüşme bırak (meshy-3d §8.4). Geçişi
   `--strip t-0.5 t+0.5 --strip-step 0.1` ile incele.
 
+### 6.5 Sahneleme (blocking): kim nerede durur
+
+2D filmde en sık görülen amatör izlenim "okul fotoğrafı"dır: herkes aynı çizgide, aynı boyda, eşit aralıklı durur,
+kafalar kadraj kenarında kesilir, yakındaki figür uzaktakinin arkasında çizilir. Kurallar:
+
+- **Perspektif ölçeği.** Figür boyu ayak çizgisiyle orantılı olsun: `h(y) = h1 · (y − ufuk) / (y1 − ufuk)`. Çocuk ×0.7,
+  oturan figür ×0.78. Aynı satıra iki figür koyacaksan boylarını ve y'lerini en az %4 farklılaştır.
+- **Kümeler, sıra değil.** Kalabalığı 2–4 kişilik gruplara böl (baba + oğul, iki kadın, üç tüccar). Gruplar arasında
+  boşluk bırak, gruplar arası mesafeler eşit olmasın; her grup bir şeye dönük olsun (masaya, konuşana, olaya).
+- **Derinlik sırası ayaklardan.** Çizim sırası ayak y'sine göre: aşağıdaki (yakındaki) sonra çizilir. Sahnenin büyük
+  bölümünü başka yerde geçiren figüre sabit bir derinlik anahtarı ver (`z`), yoksa yürürken yanlış figürün önüne geçer.
+  `y` ekseninde uzun yürüyen figürü iki ayrı aktöre böl (aynı kıyafet, iki derinlik) ve kesmede değiştir.
+- **Baş payı.** Letterbox (2.39) bandı içinde başın üstünde figür boyunun en az %8'i boşluk kalsın. Bandın kenarı başı
+  ya da boynu kesmesin. Arka plandaki figüranlar bu kuralı bozuyorsa o çekimde gizle; önemli karakteri kadraja göre
+  yerleştir, kadrajı figürana göre değil.
+- **Yüz kapanması.** Bir karakterin yüzü bir başkasının arkasında %50'den fazla kalmasın (geçerken anlık kapanma hariç).
+  Kamera bir karakteri izliyorsa o karakter yolu boyunca kimsenin arkasından geçmesin.
+- **Konuşan görünür.** Diyalog satırı sırasında konuşanın yüzü ekranda (CU/MCU) ya da ekran dışındaysa dinleyenin
+  tepkisi ekranda olsun. Uzaktan konuşan küçük figür "kim konuşuyor?" sorusu doğurur.
+- **Kadraj figürden hesaplanır.** Kamerayı elle tahmin etme: figürlerin çekimdeki gerçek konumlarından (ofset ve ölçek
+  dahil) birleşik kutuyu al, boyuta göre kes (WS tam boy, MWS diz üstü, MS bel üstü, MCU göğüs üstü), baş payı ekle,
+  bandı arka planın dışına taşırma.
+
+**paint-ai'de:** `scripts/stagekit.py` → `Scene.fig/walker/prop` (ayak y'sine göre otomatik sıralama, `z=` anahtarı),
+`F(*ids, size="MWS", k=1.05, lead=0.2)` otomatik kadraj, `declutter` (başı kesilecek figüranı o çekimde gizler ve
+listeler). Kontrol: `python SKILL_DIR/scripts/blocking.py spec.json` → HEADCUT / NECKCUT / DEPTH / FACE hatası (çıkış
+kodu 1), CROWD / LINEUP / STATIC / LONG uyarısı, sonda tempo özeti (ortalama, medyan, en uzun çekim, ekranda hareket
+oranı). Figürlerde `data-actor="1"`, kutu `data-box="x0 y0 x1 y1"` (100 birim = boy) ve `data-head` (baş oranı) olsun.
+
+### 6.6 Yaşayan kare: nefes, bakış, el kol, el kamerası
+
+Kullanıcıların en çok şikâyet ettiği şey "çok bekleme, çok az animasyon"dur. Sayısal hedefler:
+- **Ortalama çekim ≤ 4.5 sn** (anlatılı belgeselde bile), hiçbir çekim 8 sn'yi geçmesin; uzun repliği kelime
+  sınırlarında 2–3 çekime böl (`wcut(lid, word="...")` / `wcut(lid, 0.5)`). Kesme kelime sonuna +0.05 sn düşsün.
+- **Tam durgunluk ≤ 3.5 sn.** Ekranda her an bir şey hareket etsin (blocking.py "motion on screen %" ≥ %85).
+- **Her figürde yaşam katmanı:** nefes (scaleY %0.5, 3.2–4.6 sn), baş salınımı (1.5–3.5°, 3.5–6.5 sn), göz kırpma
+  (2.8–4.4 sn, düzensiz), bakış kayması (göz bebeği `-bak` grubu), boşta kol salınımı (1–2.5°), gövde ağırlık aktarımı.
+  Hepsi rastgele fazla: iki figür aynı anda nefes almaz.
+- **El kamerası:** her çekimde kadraj genişliğinin %0.15'i kadar yavaş x/y sürüklenmesi. Kilitli kamera bilinçli
+  seçimse kapat.
+- **Her çekimde en az bir oyunculuk fiili:** baş çevirme, bakış, kaş, kol jesti, baş sallama, yürüme/varış. Hareketsiz
+  kalabalık çekimi bile bir kişinin dönmesiyle yaşar.
+- **Kamera her çekimde bir şey yapar:** itme, çekme, pan, izleme ya da eğim; en az %5 boyut değişimi veya kadrajın
+  %5'i kadar kayma. Sabit kamerayı yalnız en güçlü repliğe sakla.
+
+**paint-ai'de:** `stagekit.Shot` fiilleri: `walk/arrive` (bacak-kol salınımı + yaylanma), `turn`, `look`, `brow`, `arm`,
+`nod`, `tear`, `show`, `only/hide`; `Shot.life()` yaşam katmanını ve el kamerasını her çekime otomatik ekler.
+
+### 6.7 Yakın plan ve dudak senkronu (2D)
+
+- **Her diyalog satırı bir CU/MCU ile.** Konuşan ressamca bir portre (göğüs üstü, kadrajın ~%80'i) olarak ayrı bir sahne
+  dosyasında: arka plan aynı mekânın bulanık kırpımı (sığ alan derinliği, `blur` 7–10), üstüne sahnenin ışığına uygun
+  renk tonu ve vinyet. Portrenin yüzü kadrajın 1/3 çizgisinde, bakış yönünde boşluk.
+- **Karşı çekim kuralı.** A solda sağa bakar, B sağda sola bakar; kesmede taraf değişmez (180°).
+- **Ağız viseme ile.** Portre ağzı `{pid}-agiz-{rest,A,E,O,U,I,MBP,FV,etc}` grupları; figür ağzı daha az şekille
+  (`rest,A,E,O,MBP,FV`). spec'te üst düzey `lipsync` girdisi hizalama JSON'una (ElevenLabs karakter zamanları) bağlanır.
+- **Yüz mimiği.** Kaş grubu (`-kas`, y ötelemesi: −2 endişe, +2 sert), göz bebekleri (`-bak`), göz kapağı (`-goz`
+  kırpma), gözyaşı (`-yas`). Duygu ifadesi `expr` ile çizimde de değişir (neutral / worried / sad / stern / fear / smile).
+- **Tepki çekimi.** Önemli replikten sonra dinleyenin CU'su 1.5–2.5 sn: bakış kayar, kaş oynar, gerekirse gözyaşı.
+- **Portre hareketi.** Göğüs nefesi, baş salınımı, konuşurken başın küçük vurguları; kamera 3–5 sn'de %6–10 içeri itsin.
+
 ---
 
 ## 7. Renk ve ışık
