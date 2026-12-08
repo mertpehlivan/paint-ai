@@ -82,7 +82,7 @@ def E(lid, d=0.0):
 R16 = 9 / 16
 LB = 2.39
 FIG_VIS = ["A", "E", "O", "MBP", "FV", "rest"]
-POR_VIS = ["A", "E", "O", "U", "I", "MBP", "FV", "etc", "rest"]
+POR_VIS = ["A", "E", "O", "U", "I", "MBP", "FV", "L", "WQ", "etc", "rest"]
 
 
 def V(cx, cy, w):
@@ -298,7 +298,9 @@ class Shot:
         return self
 
     def look(self, fid, t, dx, d=0.25, hold=None):
-        """Eyes: dx in figure units (±1 = to the corner) / portrait: px."""
+        """Eyes: dx -1..1 (±1 = full glance to the corner). Values beyond ±1 are read as old-style px (÷6)."""
+        if abs(dx) > 1:
+            dx = max(-1.0, min(1.0, dx / 6.0))
         prev = self.tracks.get(f"{fid}-bak", [{}])[-1].get("x", 0)
         self.key(f"{fid}-bak", t, x=prev).key(f"{fid}-bak", t + d, x=dx, ease="easeOutCubic")
         if hold:
@@ -306,6 +308,9 @@ class Shot:
         return self
 
     def brow(self, fid, t, dy, d=0.4):
+        """Brows: dy in figure units (-0.5 = small raise); portraits are scaled x4 (px, -10 = raise)."""
+        if ACT.get(self.svg, {}).get(fid, {}).get("portrait"):
+            dy *= 4
         prev = self.tracks.get(f"{fid}-kas", [{}])[-1].get("y", 0)
         self.key(f"{fid}-kas", t, y=prev).key(f"{fid}-kas", t + d, y=dy, ease="easeInOutSine")
         return self
@@ -377,7 +382,7 @@ class Shot:
                     dict(layer=f"{fid}-goz", type="blink", every=r.uniform(2.6, 3.8), offset=r.uniform(0.4, 1.6), jitter=0.9),
                 ]
                 if f"{fid}-bak" not in self.tracks:
-                    self.loops.append(dict(layer=f"{fid}-bak", type="oscillate", prop="x", amp=r.uniform(1.5, 3), period=r.uniform(3.5, 6), phase=r.random()))
+                    self.loops.append(dict(layer=f"{fid}-bak", type="oscillate", prop="x", amp=r.uniform(0.12, 0.25), period=r.uniform(3.5, 6), phase=r.random()))
                 continue
             if a["h"] < 45:
                 continue
@@ -387,7 +392,7 @@ class Shot:
                                        period=r.uniform(3.5, 6.5), phase=r.random()))
             self.loops.append(dict(layer=f"{fid}-goz", type="blink", every=r.uniform(2.8, 4.4), offset=r.uniform(0.2, 2), jitter=0.9))
             if f"{fid}-bak" not in self.tracks:
-                self.loops.append(dict(layer=f"{fid}-bak", type="oscillate", prop="x", amp=0.5, period=r.uniform(4, 8), phase=r.random()))
+                self.loops.append(dict(layer=f"{fid}-bak", type="oscillate", prop="x", amp=0.25, period=r.uniform(4, 8), phase=r.random()))
             if fid not in self.still:
                 for side in ("af", "ab"):
                     if f"{fid}-{side}" not in self.tracks:
@@ -483,11 +488,26 @@ def finish():
             a._v1 = a._v1.resolve(a, a.t1 - 0.01)
         if a._v1:
             a.camera.append({"t": round(a.t1 - a.t0, 3), "view": a._v1, "ease": a._ease})
+        for k in a.camera:
+            k["view"] = clamp_view(k["view"])
         declutter(a)
         SHOTS.append(a)
 
 
 AUTOHIDE = []
+
+
+def clamp_view(v, margin=0.985):
+    """Keep the camera on the painting: width <= canvas (minus room for the hand-held drift), the letterboxed band
+    inside the canvas vertically, the view inside it horizontally."""
+    x, y, w, h = v
+    cx, cy = x + w / 2, y + h / 2
+    w = min(w, W * margin)
+    h = w * R16
+    band = w / LB
+    cx = min(max(cx, w / 2 + W * (1 - margin) / 2), W - w / 2 - W * (1 - margin) / 2)
+    cy = min(max(cy, band / 2 + 2), H - band / 2 - 2)
+    return V(round(cx, 1), round(cy, 1), round(w, 1))
 
 
 def declutter(sh):
