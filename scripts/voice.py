@@ -9,12 +9,14 @@ Komutlar:
   python voice.py tts dialog.json --out ses/ [--dry-run] [--gap 0.4] [--start 0.5]
   python voice.py sfx "kılıç şakırtısı, metal" --duration 2.5 --out ses/kilic.mp3 [--dry-run]
   python voice.py music "Osmanlı mehter marşı, davul ve zurna, ağır tempo" --length 30 --out ses/muzik.mp3 [--instrumental] [--dry-run]
+  python voice.py level ses/l*.mp3 [--target -17]      # var olan satırları aynı ses seviyesine çek (yerinde)
 
 dialog.json:
 {
   "model": "eleven_multilingual_v2",          # Türkçe destekli: eleven_v3, eleven_v4, eleven_multilingual_v2, eleven_flash_v2_5
   "voices": {"Anlatıcı": "<voice_id>", "Yeniçeri": "<voice_id>"},
   "settings": {"stability": 0.5, "similarity_boost": 0.75, "style": 0.0, "speed": 1.0},
+  "loudness": -17,                             # her satır bu LUFS'a çekilir (sesler arası 10 dB fark olabiliyor); null = kapalı
   "lines": [
     {"id": "l01", "speaker": "Anlatıcı", "text": "1558 yılı, Rumeli'de bir köy...", "pause_after": 0.6},
     {"id": "l02", "speaker": "Yeniçeri", "text": "Bu dört çocuk deftere yazılsın.", "mouth": "yeniceri-agiz",
@@ -166,6 +168,18 @@ def silent_mp3(path, seconds, tone=None):
     subprocess.run(cmd, check=True)
 
 
+def level_audio(path, target=-17.0):
+    """Loudness-normalise one speech file in place (EBU R128 + true-peak limit); timing is unchanged.
+    ElevenLabs voices come out up to ~10 dB apart (a soft narrator vs. a loud character), which buries
+    quiet voices under music even with ducking."""
+    path = Path(path)
+    tmp = path.with_name(path.stem + ".lvl" + path.suffix)
+    subprocess.run([ffmpeg(), "-y", "-loglevel", "error", "-i", str(path), "-af",
+                    f"loudnorm=I={float(target):g}:TP=-1.5:LRA=7,aresample=44100", "-c:a", "libmp3lame", "-q:a", "2",
+                    str(tmp)], check=True)
+    os.replace(tmp, path)
+
+
 def media_duration(path):
     probe = shutil.which("ffprobe")
     if not probe:
@@ -184,6 +198,12 @@ def remaining_chars():
 
 
 # --- Komutlar ---------------------------------------------------------------
+def cmd_level(a):
+    for f in a.files:
+        level_audio(f, a.target)
+        print(f"{f}: {a.target:g} LUFS")
+
+
 def cmd_quota(a):
     rem, sub = remaining_chars()
     print(json.dumps({"tier": sub.get("tier"), "used": sub.get("character_count"),
@@ -242,6 +262,8 @@ def cmd_tts(a):
             res = request("POST", f"/v1/text-to-speech/{voice_id}/with-timestamps", body=body,
                           query={"output_format": "mp3_44100_128"})
             mp3.write_bytes(base64.b64decode(res["audio_base64"]))
+            if spec.get("loudness", -17) is not None:
+                level_audio(mp3, spec.get("loudness", -17))
             al = res.get("alignment") or res.get("normalized_alignment")
             dur = media_duration(mp3) or (al["character_end_times_seconds"][-1] + 0.1)
         words = words_from_alignment(al)
@@ -368,6 +390,10 @@ def main():
     m.add_argument("--model", default=DEFAULT_MUSIC_MODEL)
     m.add_argument("--dry-run", action="store_true")
     m.set_defaults(fn=cmd_music)
+    lv = sp.add_parser("level", help="konuşma dosyalarını yerinde aynı LUFS seviyesine çek")
+    lv.add_argument("files", nargs="+")
+    lv.add_argument("--target", type=float, default=-17.0)
+    lv.set_defaults(fn=cmd_level)
     a = p.parse_args()
     a.fn(a)
 

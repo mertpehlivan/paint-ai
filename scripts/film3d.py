@@ -1397,7 +1397,7 @@ def render_alpha(norm, out: Path, make_renderer, crf: int, with_audio: bool):
     a_args, a_graph = film.audio_graph(norm, 1) if with_audio else ([], None)
     cmd += a_args + ["-map", "0:v"]
     if a_graph:
-        cmd += ["-filter_complex", a_graph, "-map", "[aout]"] + aargs
+        cmd += film.graph_args(a_graph) + ["-map", "[aout]"] + aargs
     cmd += vargs + ["-frames:v", str(n), str(out)]
     r = make_renderer(norm, None, None)
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)

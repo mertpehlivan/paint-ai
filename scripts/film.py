@@ -32,6 +32,7 @@ import base64
 import json
 import math
 import mimetypes
+import os
 import re
 import shutil
 import subprocess
@@ -1338,7 +1339,8 @@ def export_html(norm: dict, out: Path, with_audio: bool = True, scroll: bool = F
                 src = p.as_uri()
             audio.append({"src": src, "t": float(a.get("t", 0)), "volume": float(a.get("volume", 0.35 if is_music else 1)),
                           "from": float(a.get("from", 0)), "duration": a.get("duration"),
-                          "loop": bool(a.get("loop", is_music)), "duck": duck_info(norm) if is_music else None})
+                          "loop": bool(a.get("loop", is_music)),
+                          "duck": duck_info(norm) if is_music else (duck_info(norm, a) if a.get("duck") else None)})
     if scroll or norm.get("interactive"):
         audio = []          # scroll/state-machine players are silent (audio can't follow scrubbing/reversal)
     inject = (PLAYER_CSS.replace("%%", "%") + f"<script>window.__PLAYER__ = {{\"scroll\": {str(scroll).lower()}}};</script>" +
@@ -1429,16 +1431,7 @@ def audio_graph(norm: dict, first_input: int):
     D = norm["duration"]
     tracks = [(c, False) for c in norm["clips"]] + ([(norm["music"], True)] if norm["music"] else [])
     args, filters, labels = [], [], []
-    duck_expr = None
-    dk = duck_info(norm)
-    if dk:
-        g, r, iv = dk["gain"], dk["ramp"], dk["iv"]
-        if iv:   # piecewise ramp: 1 outside, g inside, linear ramps of r seconds before/after each interval
-            parts = [f"clip(min((t-{a - r:.3f})/{r:g},({b + r:.3f}-t)/{r:g}),0,1)" for a, b in iv]
-            dip = parts[0]
-            for q in parts[1:]:
-                dip = f"max({dip},{q})"
-            duck_expr = f"1-{1 - g:.4f}*{dip}"
+    music_duck = duck_volume_expr(duck_info(norm))
     for i, (c, is_music) in enumerate(tracks, start=first_input):
         if c.get("loop", is_music):
             args += ["-stream_loop", "-1"]
@@ -1454,7 +1447,8 @@ def audio_graph(norm: dict, first_input: int):
         start = float(c.get("t", 0))
         if start > 0:
             f.append(f"adelay=delays={int(round(start * 1000))}:all=1")
-        if is_music and duck_expr:          # after adelay: t is film time
+        duck_expr = music_duck if is_music else (duck_volume_expr(duck_info(norm, c)) if c.get("duck") else None)
+        if duck_expr:          # after adelay: t is film time
             f.append(f"volume=volume='{duck_expr}':eval=frame")
         fo = c.get("fadeOut", 1.5 if is_music else 0)
         if fo:  # trimmed clip: fade out at the clip's own end; otherwise towards the end of the film
@@ -1474,15 +1468,33 @@ def audio_graph(norm: dict, first_input: int):
     return args, ";".join(filters)
 
 
-def duck_info(norm: dict):
-    """music.duck (dB) -> {"gain", "ramp", "iv": merged clip intervals}; None when not ducking."""
-    m = norm.get("music")
-    if not (m and float(m.get("duck", 0) or 0) > 0 and norm["clips"]):
+def duck_info(norm: dict, clip: dict | None = None):
+    """Ducking envelope for the music bed (clip=None) or for one ambience/effect clip that has its own
+    "duck" (dB): {"gain", "ramp", "iv": merged intervals of the clips that duck others}; None when off.
+    Clips with "noDuck" or their own "duck" never trigger ducking."""
+    m = norm.get("music") or {}
+    src = m if clip is None else clip
+    if not (float(src.get("duck", 0) or 0) > 0 and norm["clips"]):
         return None
-    r = max(0.02, float(m.get("duckRamp", 0.25)))
+    r = max(0.02, float(src.get("duckRamp", m.get("duckRamp", 0.25))))
     iv = merge_intervals([[float(c.get("t", 0)), float(c.get("t", 0)) + clip_length(c)] for c in norm["clips"]
-                          if not c.get("noDuck")], gap=2 * r)
-    return {"gain": 10 ** (-float(m["duck"]) / 20), "ramp": r, "iv": iv}   # 12 dB -> gain 0.25
+                          if not c.get("noDuck") and not c.get("duck")], gap=2 * r)
+    if clip is not None:   # only the speech that overlaps this clip matters (keeps the ffmpeg expression short)
+        a0 = float(clip.get("t", 0)); b0 = a0 + clip_length(clip) if not clip.get("loop") or clip.get("duration") else norm["duration"]
+        iv = [[a, b] for a, b in iv if b + r > a0 and a - r < b0]
+    return {"gain": 10 ** (-float(src["duck"]) / 20), "ramp": r, "iv": iv}   # 12 dB -> gain 0.25
+
+
+def duck_volume_expr(dk) -> str | None:
+    """ffmpeg volume expression (film time t): 1 outside, gain inside, linear ramps of `ramp` s around each interval."""
+    if not (dk and dk["iv"]):
+        return None
+    g, r = dk["gain"], dk["ramp"]
+    parts = [f"clip(min((t-{a - r:.3f})/{r:g},({b + r:.3f}-t)/{r:g}),0,1)" for a, b in dk["iv"]]
+    dip = parts[0]
+    for q in parts[1:]:
+        dip = f"max({dip},{q})"
+    return f"1-{1 - g:.4f}*{dip}"
 
 
 _LEN_CACHE: dict = {}
@@ -1508,6 +1520,27 @@ def x264_args(crf: int) -> list[str]:
             "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]
 
 
+_FFMPEG_MAJOR = None
+
+
+def graph_args(graph: str) -> list[str]:
+    """["-filter_complex", graph], or read from a file when the graph is too long for a command line
+    (Windows caps it at 32k chars; long films with many ducked clips get there)."""
+    global _FFMPEG_MAJOR
+    if len(graph) < 8000:
+        return ["-filter_complex", graph]
+    import re
+    import tempfile
+    if _FFMPEG_MAJOR is None:
+        v = subprocess.run(["ffmpeg", "-hide_banner", "-version"], capture_output=True, text=True).stdout
+        m = re.search(r"version n?(\d+)\.", v)
+        _FFMPEG_MAJOR = int(m.group(1)) if m else 7
+    fd, path = tempfile.mkstemp(suffix=".ffgraph", text=True)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(graph)
+    return ["-/filter_complex", path] if _FFMPEG_MAJOR >= 7 else ["-filter_complex_script", path]
+
+
 def pipe_cmd(norm, out: Path, nframes: int, fmt: str, crf: int, with_audio: bool) -> list[str]:
     """ffmpeg reading frames (PNG/JPEG bytes) from stdin, optionally mixing audio."""
     cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-f", "image2pipe",
@@ -1515,7 +1548,7 @@ def pipe_cmd(norm, out: Path, nframes: int, fmt: str, crf: int, with_audio: bool
     a_args, a_graph = audio_graph(norm, 1) if with_audio else ([], None)
     cmd += a_args
     graph = f"[0:v]{video_filter(norm)}[vout]" + (";" + a_graph if a_graph else "")
-    cmd += ["-filter_complex", graph, "-map", "[vout]"]
+    cmd += graph_args(graph) + ["-map", "[vout]"]
     if a_graph:
         cmd += ["-map", "[aout]", "-c:a", "aac", "-b:a", "160k"]
     cmd += x264_args(crf) + ["-frames:v", str(nframes), "-movflags", "+faststart", str(out)]
@@ -1582,7 +1615,7 @@ def render_video(norm, out: Path, scale, browser, with_audio, crf, fmt, workers,
         a_args, a_graph = audio_graph(norm, 1) if with_audio else ([], None)
         cmd += a_args
         if a_graph:
-            cmd += ["-filter_complex", a_graph, "-map", "0:v", "-map", "[aout]", "-c:a", "aac", "-b:a", "160k"]
+            cmd += graph_args(a_graph) + ["-map", "0:v", "-map", "[aout]", "-c:a", "aac", "-b:a", "160k"]
         cmd += ["-c:v", "copy", "-movflags", "+faststart", str(out)]
         if subprocess.run(cmd).returncode != 0:
             die("ffmpeg concat/mux failed")

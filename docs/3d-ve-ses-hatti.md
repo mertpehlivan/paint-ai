@@ -590,7 +590,7 @@ Diyalog referanstır; her şey ona göre konur. film.py'de `volume` doğrusal ç
 
 Kodda ne olduğu:
 - Kazanç `g = 10^(−duck/20)`; 12 dB → 0,25.
-- **Her `audio` klibi** müziği kısar. Ambiyans ve efekt klibine mutlaka `"noDuck": true` ver; yoksa müzik film boyu kısık kalır.
+- **Her `audio` klibi** müziği kısar. Ambiyans ve efekt klibine mutlaka `"noDuck": true` ver; yoksa müzik film boyu kısık kalır. Sürekli ambiyans konuşmayı örtüyorsa ona ayrıca `"duck": 8` ver; o da konuşma altında kısılır.
 - Klip süresi `duration` alanından, yoksa ffprobe ile dosyadan okunur (`from` düşülür).
 - Rampa simetrik ve doğrusaldır: müzik klibin başlangıcından `duckRamp` **önce** inmeye başlar, klip bitince `duckRamp` sürede geri çıkar. Böylece ilk hece kısılmamış müziğe çarpmaz.
 - Arası `2·duckRamp`'tan kısa klipler birleşir; satırlar arasında müzik "pompalamaz".
