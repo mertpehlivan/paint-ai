@@ -49,6 +49,18 @@ Karakter → ses eşlemesi için ipuçları:
 
 Taslakta `eleven_flash_v2_5`, final kayıtta `eleven_multilingual_v2` veya `eleven_v3` kullanmak kotayı korur.
 
+### Düzgün Türkçe anlatım (klon sesle uzun belgesel)
+
+İlk uzun bölümde ("Osmanlı'da Bir Gün", 39 satır, ~7.400 karakter) öğrenilenler:
+
+- **Ses:** Klon ses Türkçede aksanlı kalabiliyor; `voice.py voices --language tr` ile doğal Türkçe (verified_languages'da `tr`) bir anlatıcı sesi seçmek daha temiz sonuç verir.
+- **Model:** Türkçe anlatımda `eleven_multilingual_v2` kullan. Aksan ve vurgu en tutarlı model budur; `flash` yalnız taslak içindir.
+- **Bağlam dikişi:** `voice.py tts` her satıra `previous_text` / `next_text` gönderir. Satırları ayrı ayrı üretmek tonlamayı kırar; bir cümleyi iki satıra bölmeyin, her satır tam cümle(ler) olsun.
+- **Sayıları yazıyla yaz:** "1634" gibi rakamlar İngilizce ya da yanlış okunabilir. Metne "bin altı yüz otuz dört" yaz. Roma rakamı da öyle: "IV. Murad" değil "Dördüncü Murad". Kısaltma (vb., yy.) kullanma.
+- **Ayarlar:** `stability` 0.5, `similarity_boost` 0.8, `style` 0.2, `speed` 1.0, `use_speaker_boost` true. 0.45'in altındaki stability uzun metinde aksan kaymasına yol açabilir.
+- **Maliyet:** multilingual v2 karakter başına ~1 kredi. Başlamadan önce toplam karakteri say (`sum(len(text))`), kullanıcıya söyle, onay al.
+- **Ağ:** Bulut oturumları `api.elevenlabs.io`'ya ve ses kütüphanelerine (Openverse, Wikimedia) erişemeyebilir. O durumda `voice.py` / `sounds.py` adımlarını kullanıcının bilgisayarında çalıştır (Remote Control), çıkan `ses/` klasörünü render ortamına geri al. Anahtar yalnız o sürecin ortam değişkeninde dursun.
+
 ## Diyalog dosyası (`dialog.json`)
 
 ```json

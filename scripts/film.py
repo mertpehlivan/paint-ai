@@ -1025,7 +1025,7 @@ if (S.letterbox) {                 // cinemascope bars inside the frame; subtitl
   const bh = Math.max(0, (H - W / S.letterbox.ratio) / 2), stage = document.getElementById('stage');
   for (const side of ['top', 'bottom']) {
     const d = document.createElement('div');
-    d.style.cssText = `position:absolute;left:0;right:0;${side}:0;height:${bh}px;background:${S.letterbox.color};z-index:48;pointer-events:none`;
+    d.style.cssText = `position:absolute;left:0;right:0;${side}:0;height:${bh}px;background:${S.letterbox.color};z-index:100048;pointer-events:none`;
     stage.appendChild(d);
   }
   subBox.style.bottom = Math.max(sstyle.bottom * H, bh + 0.02 * H) + 'px';
@@ -1231,11 +1231,11 @@ html,body{margin:0;padding:0;background:#000;overflow:hidden}
   font-family:"Segoe UI","Noto Sans","DejaVu Sans","Helvetica Neue",Arial,sans-serif}
 .scene{position:absolute;inset:0;visibility:hidden;overflow:hidden}
 .scene>svg{position:absolute;inset:0;width:100%%;height:100%%;display:block}
-#veil{position:absolute;inset:0;opacity:0;pointer-events:none;z-index:50}
-#subs{position:absolute;left:0;right:0;text-align:center;z-index:40}
+#veil{position:absolute;inset:0;opacity:0;pointer-events:none;z-index:100050}
+#subs{position:absolute;left:0;right:0;text-align:center;z-index:100040}
 .sub{display:none;max-width:80%%;padding:.22em .6em;border-radius:.3em;line-height:1.3;white-space:pre-line;
   text-shadow:0 1px 2px rgba(0,0,0,.6)}
-.title{position:absolute;z-index:45;text-align:center;font-weight:700;display:none;line-height:1.15;
+.title{position:absolute;z-index:100045;text-align:center;font-weight:700;display:none;line-height:1.15;
   text-shadow:0 2px 10px rgba(0,0,0,.55);white-space:pre-line;--rise:0px}
 .title .tsub{font-size:.42em;font-weight:400;margin-top:.35em;opacity:.9}
 .pos-center{left:50%%;top:50%%;transform:translate(-50%%,calc(-50%% + var(--rise)))}
@@ -1264,11 +1264,11 @@ PLAYER_CSS = """<style>
 html,body{background:#111;height:100%%;display:flex;align-items:center;justify-content:center}
 #stage{transform-origin:center center;cursor:pointer;flex:none}
 #pl-bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:10px;align-items:center;padding:8px 14px;
-  background:rgba(0,0,0,.6);color:#eee;font:13px system-ui,sans-serif;z-index:99}
+  background:rgba(0,0,0,.6);color:#eee;font:13px system-ui,sans-serif;z-index:100099}
 #pl-bar button{background:none;border:0;color:#fff;font-size:18px;cursor:pointer;width:28px}
 #pl-seek{flex:1}
 #pl-big{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:72px;color:#fff;
-  text-shadow:0 2px 12px #000;pointer-events:none;z-index:98}
+  text-shadow:0 2px 12px #000;pointer-events:none;z-index:100098}
 </style>"""
 
 PLAYER_JS = r"""
