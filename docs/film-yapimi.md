@@ -388,6 +388,7 @@ Gövdeyi de bir track ile `x` boyunca `linear` ilerlet. Dört temel poz (contact
 | `ffmpeg not found` | ffmpeg'i PATH'e ekle. |
 | Renkler soluk ya da farklı | Çıktı BT.709 ve TV aralığında etiketlenir. Kayıpsız kare için `--frame-format png` dene. |
 | Render yavaş | `--scale 0.5` ile taslak al, `--workers 2-4` kullan, gereksiz `filter` (blur, turbulence) katmanlarını azalt. |
+| Uzun filmde (40+ plan) altyazı, başlık, letterbox ya da fade görünmüyor | Eski `film.py`'de planlar `z-index: index+1` alıyordu, kaplamalar ise sabit 40–50'deydi; 40. plandan sonra planlar kaplamaları örtüyordu. Kaplamalar artık 100000+ katmanında; `film.py`'yi güncelle. |
 | Türkçe karakterler bozuk | SVG ve JSON dosyaları UTF-8 olmalı. Altyazı fontu `subtitleStyle.font` ile değiştirilebilir. |
 
 ---

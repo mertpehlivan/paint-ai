@@ -269,6 +269,8 @@ Sinema dilinin tam rehberi `docs/yonetmenlik.md`, `film.py` spec alanlarının t
 
 **Uzun film (süre sınırı yok).** Süreyi kullanıcı belirler; sen kısaltma ya da uzatma. Filmi bölümlere ayır (`scenes`); her bölümü ayrı spec ve ayrı `--preview` ile kontrol et. Gerekirse bölümleri ayrı MP4 olarak render edip ffmpeg `concat` ile birleştir. `film.py --workers N` ile paralel render yap; uzun render'ı arka planda çalıştır. `voice.py music --length` her süreyi kabul eder: 600 sn'yi aşınca parça parça üretip çapraz geçişle birleştirir. Krediyle çalışan adımlarda toplam maliyeti önceden hesapla ve onay al.
 
+**Önce sessiz, ses en son.** Uzun filmde önce `voice.py --dry-run` zamanlamasıyla sessiz bir sürüm render et ve kullanıcıya göster; ElevenLabs sesini kullanıcı onayladıktan sonra üret. Kurgu `@lXX` / `T(lid)` çapalarıyla sese bağlı olduğu için gerçek ses gelince bütün kesmeler, altyazılar ve efektler kendiliğinden yeniden zamanlanır. Ses efektlerinde önce açık lisanslı kütüphaneleri (`sounds.py`) kullan; ElevenLabs'i konuşma için sakla.
+
 ### 3C. FİLM-3D
 
 Kaynak `docs/meshy-3d.md`. İskelet: `new_project.py --type film3d`.
@@ -293,7 +295,7 @@ Kaynak `docs/meshy-3d.md`. İskelet: `new_project.py --type film3d`.
 - **Anlatım ve diyalog** (ElevenLabs, `docs/elevenlabs.md`): `voice.py tts dialog.json --out ses`. Komut kelime zamanlarını, `manifest.json` ve `film-audio.json` (audio, lipsync, subtitles) dosyalarını üretir. Türkçe için `eleven_multilingual_v2` veya `eleven_v3` kullan. Önce `voice.py quota` çalıştır.
 - **Önce ses (audio-first):** diyaloğu ve anlatımı görüntüden önce üret. Süreler ve karakter zamanları (`ses/lXX.json`) kesinleşince zaman çizelgesini onlara kilitle (`@l02` çapaları); animasyonu sese göre kur, sesi animasyona göre kesme.
 - **Dudak senkronu (2D):** ağzı en az 6 şekille çiz (`A`, `E`, `O`, `MBP`, `FV`, `rest`; isteğe bağlı `I`, `U`, `L`, `etc`), hepsi aynı `<g transform="translate(ağız)">` içinde ve aynı (0,0) merkezinde dursun. Spec'te `lipsync` girdisine `visemes` haritası ver. Ağız ikişer karede değişir, dudak kapanması (M/B/P) önceliklidir. Yalnız açık/kapalı ağız (`layer`/`closed`) uzak planlar için yeterlidir.
-- **ElevenLabs ayarları:** `<break time="1.0s"/>` yalnız `eleven_multilingual_v2` / `flash_v2_5`'te ve en fazla 3 sn; `eleven_v3`'te üç nokta ve ses etiketleri (`[whispers]`, `[laughs]`) kullan. Duyguya göre ayar tablosu `docs/3d-ve-ses-hatti.md` §9.
+- **ElevenLabs ayarları:** `<break time="1.0s"/>` yalnız `eleven_multilingual_v2` / `flash_v2_5`'te ve en fazla 3 sn; `eleven_v3`'te üç nokta ve ses etiketleri (`[whispers]`, `[laughs]`) kullan. Duyguya göre ayar tablosu `docs/3d-ve-ses-hatti.md` §9. Türkçe anlatım kuralları (model, sayıları yazıyla yazma, stability) `docs/elevenlabs.md` "Düzgün Türkçe anlatım".
 - **Miksaj:** konuşma her zaman en önde. Ortam ve efekt kliplerine `"noDuck": true` ver ki müziği kısmasınlar. Müziğe `"duck": 12–15` ver: konuşma boyunca kısılır, 0.25 sn'de iner ve çıkar. Konuşmayı örten sürekli ortam sesine de `"duck": 8` ver. Seslendirme satırları aynı seviyede olmalı: `voice.py tts` bunu kendisi yapar (−17 LUFS); eski dosyalar için `voice.py level`. Ortam sesi müzikten 3–6 dB aşağıda, efekt aksiyona göre. Son miksi web için `"loudness": -14` ile normalize et.
 - **Efekt ve müzik üretimi:** `voice.py sfx "<tarif>" --duration 3` (0.5–30 sn), `voice.py music "<tarif>" --length N --instrumental`.
 - **Hazır açık lisanslı sesler** (`docs/ses-kutuphaneleri.md`):

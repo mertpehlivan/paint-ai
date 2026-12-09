@@ -1267,11 +1267,11 @@ PLAYER_CSS = """<style>
 html,body{background:#111;height:100%%;display:flex;align-items:center;justify-content:center}
 #stage{transform-origin:center center;cursor:pointer;flex:none}
 #pl-bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:10px;align-items:center;padding:8px 14px;
-  background:rgba(0,0,0,.6);color:#eee;font:13px system-ui,sans-serif;z-index:99}
+  background:rgba(0,0,0,.6);color:#eee;font:13px system-ui,sans-serif;z-index:100099}
 #pl-bar button{background:none;border:0;color:#fff;font-size:18px;cursor:pointer;width:28px}
 #pl-seek{flex:1}
 #pl-big{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:72px;color:#fff;
-  text-shadow:0 2px 12px #000;pointer-events:none;z-index:98}
+  text-shadow:0 2px 12px #000;pointer-events:none;z-index:100098}
 </style>"""
 
 PLAYER_JS = r"""
