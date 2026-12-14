@@ -92,6 +92,11 @@ JS = r"""
   const bgRe = /^(gok|gök|sky|bg|background|arka|zemin|ground|uzak|far)/i;
   top.forEach((k, i) => { if (bgRe.test(k.id) && i > 0 && top.slice(0, i).some(p => !bgRe.test(p.id) && /figur|karakter|char|hero|kahraman|on-|fg|fore/i.test(p.id)))
     out.info.push(`çizim sırası: arka plan katmanı #${k.id}, ön plan katmanlarından sonra yazılmış (SVG'de sonra yazılan üstte)`); });
+  // 8. lip-sync mouth hygiene: warn about static opacity="0" on mouth/viseme layers
+  for (const el of svg.querySelectorAll('[id]')) {
+    if (/(agiz|mouth)/i.test(el.id) && (el.getAttribute('opacity') === '0' || el.style.opacity === '0'))
+      out.warnings.push(`dudak katmanı: #${el.id} üzerinde statik opacity="0" var — gizlemek için style="display:none" kullan (viseme / lipsync ile çakışmasın)`);
+  }
   out.count = { named: B.size, groups: groups.length };
   return out;
 }

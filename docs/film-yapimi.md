@@ -278,17 +278,17 @@ Kural basittir: bir **ünlü** (a e ı i o ö u ü â î û ve Latin ünlüleri)
 |---|---|---|---|
 | `A` | a â | çene açık, geniş | — |
 | `E` | e | yarı açık, yayvan | A |
-| `I` | ı i y | dar, dişler görünür | E |
-| `O` | o | yuvarlak, açık | A |
-| `U` | ö u ü | küçük yuvarlak, öne | O |
+| `I` | ı i İ | dar, dişler görünür | E |
+| `O` | o ö | yuvarlak, açık | A |
+| `U` | u ü | küçük yuvarlak, öne | O |
 | `MBP` | m b p | dudaklar kapalı | rest |
 | `FV` | f v | alt dudak üst dişte | etc |
 | `L` | l | dil üst dişte | etc |
 | `WQ` | w q | büzük | U |
-| `etc` | diğer ünsüzler (t d n s z k g r c ç ş j h) | dişler yakın, hafif açık | E |
+| `etc` | diğer ünsüzler (t d n s z k g r c ç ş j h y); `ğ` önceki ünlüyü uzatır | dişler yakın, hafif açık | E |
 | `rest` | sessizlik | kapalı, nötr | gizle |
 
-En az `A` ile `rest` ver; eksik şekiller "Yoksa" sütunundaki şekle düşer. Ağız "ikişer karede" (12 Hz) değişir ve her pencerede en görünür şekil seçilir: önce dudak kapanması (M/B/P), sonra ünlüler, sonra F/V. Böylece her şekil en az 2 kare kalır ve kısa ünlüler kaybolmaz. Şekil sesten 1 kare önce gelir (`"lead": 0.042` ile değiştirilebilir), 0.12 sn'den uzun sessizlikte ağız `rest`'e döner. Şekilleri aynı `<g transform="translate(ağız)">` içinde, aynı (0,0) merkezinde çiz; yalnız biri görünür.
+En az `A` ile `rest` ver; eksik şekiller "Yoksa" sütunundaki şekle düşer. Aynı karakterin birden çok `lipsync` satırı sahne içinde otomatik birleştirilir. Ağız "ikişer karede" (12 Hz) değişir ve her pencerede örtüşme süresi + önceliğe göre en görünür şekil seçilir: anlamlı örtüşmeli dudak kapanması (M/B/P), sonra açık ünlüler (A/O/E/U/I), sonra F/V. Şekil sesten 1 kare önce gelir (`"lead": 0.042` ile değiştirilebilir), 0.12 sn'den uzun sessizlikte ağız `rest`'e döner. İsteğe bağlı `"jaw": "<sakal/çene-id>"` (`jawAmp`) ve `"moustache": "<bıyık-id>"` (`moustacheAmp`) alanları konuşma açıklığıyla çene/bıyığı yumuşakça hareket ettirir. Şekilleri aynı `<g transform="translate(ağız)">` içinde, aynı (0,0) merkezinde çiz; gizli şekillerde `opacity="0"` değil `style="display:none"` kullan (`svgkit.viseme_mouth` bunu hazır üretir).
 
 Genel kural: ünlüleri tut, ünsüzleri hızlı geç, cümle aralarında dinlenme şekline dön.
 

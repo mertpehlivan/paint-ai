@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: yuz-ifadesi-ve-dudak-senkronu
+expected_outcome: |
+  İki replikli kısa bir diyalog sahnesinde karakterlerin yüz ifadeleri çekim boyunca dinamik olarak değişir
+  (ör. endişeli → öfkeli → tebessüm; figkit exprs + stagekit sh.expr() / sh.brow(tilt=...) / sh.look(dx, dy)
+  veya 3D expressions + blink). Her iki replikte de viseme ağız hareketleri çalışır (statik opacity="0" yok),
+  konuşan ekranda kalır (blocking.py MUTE:0) ve kelime ortasından --strip ile ağız kareleri gözle doğrulanır.

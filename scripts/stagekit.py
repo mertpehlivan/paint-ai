@@ -53,8 +53,18 @@ def setup(root=".", ses="ses", manifest=None, duration=None, fps=24, lines=None)
     """Point stagekit at a project: voice.py's ses/manifest.json gives every line's start and length.
     lines= {id: {"t":, "end":, "json": path}} overrides (e.g. a re-timed cut)."""
     global ROOT, SES, DURATION, FPS
+    LINES.clear()
+    SC.clear()
+    ACT.clear()
+    _ALN.clear()
+    SHOTS.clear()
+    SPEAK.clear()
+    DROPPED.clear()
+    PENDING.clear()
+    AUTOHIDE.clear()
     ROOT, FPS = Path(root).resolve(), fps
     SES = ROOT / ses
+    DURATION = 0.0
     (ROOT / "svg").mkdir(exist_ok=True)
     mf = Path(manifest) if manifest else SES / "manifest.json"
     if mf.exists():
@@ -132,6 +142,7 @@ class Scene:
             box = ' data-box="-16 -88 16 0"' if kw.get("sit") and "data-box" not in s[:400] else ""
             s = s.replace(f'<g id="{fid}"', f'<g id="{fid}" data-actor="1"{box}', 1)
         self._reg(fid, x, y, h, kind, s, z)
+        ACT[self.name][fid]["expr"] = kw.get("expr", "neutral")
         if kw.get("sit"):
             ACT[self.name][fid]["sit"] = True
         return self
@@ -179,7 +190,7 @@ def cu(name, bg, crop, pid, kind, x=1180, y=1180, s=1.0, blur=9, tint=None, extr
     S = Scene(name, bg, crop=crop, blur=blur, tint=tint)
     S.add(extra)
     S.add(figs.portrait(S.D, pid, x, y, s, kind, **kw))
-    ACT[name][pid] = dict(x=x, y=y, h=900 * s, kind=kind, portrait=True)
+    ACT[name][pid] = dict(x=x, y=y, h=900 * s, kind=kind, portrait=True, expr=kw.get("expr", "neutral"))
     S.add(fg)
     S.add(f'<rect width="{W}" height="{H}" fill="{D_vig(S.D)}"/>')
     return S
@@ -227,8 +238,14 @@ class Shot:
     def __init__(self, t0, t1, svg, cam, tr=None, xf=0.0):
         self.t0, self.t1, self.svg, self.tr, self.xf = snap(t0), snap(t1), svg, tr, xf
         self.camera = cam
-        self.tracks, self.loops, self.routes = {}, [], {}
+        self.tracks, self.loops, self.routes, self.switches = {}, [], {}, {}
+        self._exprs = []
         self.still = set()
+
+    def switch(self, gid, t, show):
+        """Show child id `show` inside switch container `gid` starting at film time t."""
+        self.switches.setdefault(gid, []).append({"t": max(0.0, self.L(t)), "show": show})
+        return self
 
     # ---- basics
     def L(self, t):
@@ -299,22 +316,42 @@ class Shot:
             self.key(f"{fid}-bas", t + d + hold, rotate=deg).key(f"{fid}-bas", t + d * 2 + hold, rotate=0, ease="easeInOutSine")
         return self
 
-    def look(self, fid, t, dx, d=0.25, hold=None):
-        """Eyes: dx -1..1 (±1 = full glance to the corner). Values beyond ±1 are read as old-style px (÷6)."""
+    def look(self, fid, t, dx, dy=0.0, d=0.25, hold=None):
+        """Eyes: dx/dy in -1..1 (±1 = full glance). Values beyond ±1 are read as old-style px (÷6)."""
         if abs(dx) > 1:
             dx = max(-1.0, min(1.0, dx / 6.0))
-        prev = self.tracks.get(f"{fid}-bak", [{}])[-1].get("x", 0)
-        self.key(f"{fid}-bak", t, x=prev).key(f"{fid}-bak", t + d, x=dx, ease="easeOutCubic")
+        if abs(dy) > 1:
+            dy = max(-1.0, min(1.0, dy / 6.0))
+        last = self.tracks.get(f"{fid}-bak", [{}])[-1]
+        px, py = last.get("x", 0), last.get("y", 0)
+        self.key(f"{fid}-bak", t, x=px, y=py).key(f"{fid}-bak", t + d, x=dx, y=dy, ease="easeOutCubic")
         if hold:
-            self.key(f"{fid}-bak", t + d + hold, x=dx).key(f"{fid}-bak", t + 2 * d + hold, x=prev, ease="easeInOutSine")
+            self.key(f"{fid}-bak", t + d + hold, x=dx, y=dy).key(f"{fid}-bak", t + 2 * d + hold, x=px, y=py, ease="easeInOutSine")
         return self
 
-    def brow(self, fid, t, dy, d=0.4):
-        """Brows: dy in figure units (-0.5 = small raise); portraits are scaled x4 (px, -10 = raise)."""
+    def brow(self, fid, t, dy=0.0, tilt=0.0, d=0.4, hold=None):
+        """Brows: dy in figure units (-0.5 = small raise; portraits scaled x4).
+        tilt in degrees: +10 = inward angry/stern slant, -10 = inward sad/worried lift."""
         if ACT.get(self.svg, {}).get(fid, {}).get("portrait"):
             dy *= 4
-        prev = self.tracks.get(f"{fid}-kas", [{}])[-1].get("y", 0)
-        self.key(f"{fid}-kas", t, y=prev).key(f"{fid}-kas", t + d, y=dy, ease="easeInOutSine")
+        if dy != 0.0 or f"{fid}-kas" in self.tracks:
+            prev = self.tracks.get(f"{fid}-kas", [{}])[-1].get("y", 0)
+            self.key(f"{fid}-kas", t, y=prev).key(f"{fid}-kas", t + d, y=dy, ease="easeInOutSine")
+            if hold:
+                self.key(f"{fid}-kas", t + d + hold, y=dy).key(f"{fid}-kas", t + 2 * d + hold, y=prev, ease="easeInOutSine")
+        if tilt != 0.0 or f"{fid}-kas-l" in self.tracks or f"{fid}-kas-r" in self.tracks:
+            for sfx, sgn in (("l", 1), ("r", -1)):
+                lid = f"{fid}-kas-{sfx}"
+                p_ = self.tracks.get(lid, [{}])[-1].get("rotate", 0)
+                self.key(lid, t, rotate=p_).key(lid, t + d, rotate=round(tilt * sgn, 2), ease="easeInOutSine")
+                if hold:
+                    self.key(lid, t + d + hold, rotate=round(tilt * sgn, 2)).key(lid, t + 2 * d + hold, rotate=p_, ease="easeInOutSine")
+        return self
+
+    def expr(self, fid, t, name, brow_beat=True, blink=True):
+        """Change facial expression dynamically at film time t (neutral|sad|worried|stern|angry|determined|fear|surprised|smile|happy).
+        Switches multi-expression layers when the figure/portrait was built with exprs=...; otherwise falls back to brow height + tilt."""
+        self._exprs.append((fid, t, name, brow_beat, blink))
         return self
 
     def arm(self, fid, side, t, deg, d=0.6, hold=None):
@@ -339,6 +376,37 @@ class Shot:
             self.loop(layer=f, type="oscillate", prop="opacity", amp=amp, period=0.23 + i * 0.07)
         return self
 
+    def _apply_exprs(self, ids):
+        # Fallback brow (dy, tilt_deg) when character wasn't built with multi-expression layers
+        fb = {"neutral": (0.0, 0.0), "sad": (-0.25, -12.0), "worried": (-0.45, -14.0), "stern": (0.35, 10.0),
+              "angry": (0.55, 16.0), "determined": (0.25, 8.0), "fear": (-0.75, -10.0),
+              "surprised": (-0.95, 0.0), "smile": (-0.2, -3.0), "happy": (-0.35, -4.0)}
+        for fid, t, name, brow_beat, blink in self._exprs:
+            init_ex = ACT.get(self.svg, {}).get(fid, {}).get("expr", "neutral")
+            lt = max(0.0, self.L(t))
+            switched = False
+            pairs = ((f"{fid}-kas-l-sw", f"{fid}-kas-l"), (f"{fid}-kas-r-sw", f"{fid}-kas-r"),
+                     (f"{fid}-kapak", f"{fid}-kapak"), (f"{fid}-kapak-ust", f"{fid}-kapak-ust"),
+                     (f"{fid}-mimik", f"{fid}-mimik"), (f"{fid}-agiz-rest", f"{fid}-agiz-rest"))
+            for gid, pref in pairs:
+                target = f"{pref}-{name}"
+                if gid in ids and target in ids:
+                    keys = self.switches.setdefault(gid, [])
+                    if not keys and lt > 0.0 and f"{pref}-{init_ex}" in ids:
+                        keys.append({"t": 0.0, "show": f"{pref}-{init_ex}"})
+                    keys.append({"t": lt, "show": target})
+                    switched = True
+            if not switched:
+                dy, tilt = fb.get(name, (0.0, 0.0))
+                self.brow(fid, t, dy=dy, tilt=tilt, d=0.35)
+            elif brow_beat and f"{fid}-kas" in ids:
+                por = bool(ACT.get(self.svg, {}).get(fid, {}).get("portrait"))
+                amp = -4.0 if por else -0.35
+                self.loops.append(dict(layer=f"{fid}-kas", type="oscillate", prop="y", amp=amp,
+                                       t0=lt, t1=round(lt + 0.28, 3), period=0.56, phase=0, ramp=0.05))
+            if blink and lt > 0.08 and f"{fid}-goz" in ids:
+                self.loops.append(dict(layer=f"{fid}-goz", type="blink", times=[round(max(0.0, lt - 0.05), 3)], duration=0.15))
+
     def json(self, nxt_xf, ids):
         d = {"name": self.svg + f"@{self.t0:.2f}", "svg": f"svg/{self.svg}.svg",
              "duration": round(self.t1 - self.t0 + nxt_xf, 4), "camera": self.camera}
@@ -347,6 +415,7 @@ class Shot:
         for hid in SC[self.svg].hidden:
             if not any("opacity" in k for k in self.tracks.get(hid, [])):
                 self.tracks.setdefault(hid, []).insert(0, {"t": 0, "opacity": 0})
+        self._apply_exprs(ids)
         self.life(ids)
         tr = {}
         for k, v in self.tracks.items():
@@ -357,6 +426,14 @@ class Shot:
             tr[k] = {"path": self.routes[k], "keys": v} if k in self.routes else v
         if tr:
             d["tracks"] = tr
+        sw = {}
+        for gid, keys in self.switches.items():
+            if gid not in ids:
+                DROPPED.add((self.svg, gid))
+                continue
+            sw[gid] = sorted(keys, key=lambda q: q["t"])
+        if sw:
+            d["switches"] = sw
         lp = []
         for l in self.loops:
             if l["layer"] != "@camera" and l["layer"] not in ids and l.get("type") != "particles":
@@ -609,7 +686,7 @@ def flame(fid, x, y, s=1.0):
 
 def horse_rider(D, hid, x, y, s=1.0, f=1, rider="memur", horse="#4a3426"):
     """Side-view horse + rider; legs {hid}-l1..l4 for a trot cycle. Painted (tapered legs, neck, tail, saddle)."""
-    from figs import limb, gx
+    from figkit import limb, gx
     sh, vest, trou, hk, hc, _ = KINDS[rider]
     hg = D.lin([(0, shade(horse, 0.1)), (1, shade(horse, -0.15))])
     o = f'<g id="{hid}" transform="translate({x},{y}) scale({s * f},{s})">'
@@ -661,18 +738,27 @@ def lipsync_entries(all_ids):
     out = []
     for lid, ids in SPEAK.items():
         for a in dict.fromkeys(ids):
-            vis = POR_VIS if f"{a}-agiz-U" in all_ids else FIG_VIS
+            is_por = f"{a}-agiz-U" in all_ids
+            vis = POR_VIS if is_por else FIG_VIS
             m = {k: f"{a}-agiz-{k}" for k in vis if f"{a}-agiz-{k}" in all_ids}
             if "A" not in m or "rest" not in m:
                 continue
-            out.append({"alignment": Path(aln_path(lid)).relative_to(ROOT).as_posix() if Path(aln_path(lid)).is_absolute() else aln_path(lid), "t": round(T(lid), 3), "visemes": m})
+            ent = {"alignment": Path(aln_path(lid)).relative_to(ROOT).as_posix() if Path(aln_path(lid)).is_absolute() else aln_path(lid),
+                   "t": round(T(lid), 3), "visemes": m}
+            if f"{a}-biyik" in all_ids:
+                ent["moustache"] = f"{a}-biyik"
+                ent["moustacheAmp"] = 4.5 if is_por else 0.55
+            if f"{a}-sakal" in all_ids:
+                ent["jaw"] = f"{a}-sakal"
+                ent["jawAmp"] = 7.0 if is_por else 0.9
+            out.append(ent)
     return out
 
 
 def talk_pass(load):
     """Speech body language: every spoken word gets a small head beat on its speaker (portrait: nod + tilt,
-    figure: head turn), so a talker reads as talking even where the mouth is a few pixels in a wide shot.
-    Windowed additive loops: they ride on top of turn()/look() keys and the life pass."""
+    figure: head turn), stressed words get subtle brow punctuation, and phrase pauses trigger a motivated blink.
+    Windowed additive loops: they ride on top of turn()/look()/expr() keys and the life pass."""
     for lid, ids in SPEAK.items():
         try:
             words = load(lid).get("words") or []
@@ -685,8 +771,14 @@ def talk_pass(load):
                 if not act:
                     continue
                 por = bool(act.get("portrait"))
+                last_brow = -99.0
+                prev_end = None
+                pause_blinks = []
                 for i, w in enumerate(words):
                     a0, a1 = t0 + w["start"], t0 + w["end"]
+                    if prev_end is not None and a0 - prev_end >= 0.55 and sh.t0 < prev_end + 0.1 < sh.t1:
+                        pause_blinks.append(round(sh.L(prev_end + 0.1), 3))
+                    prev_end = a1
                     if a1 - a0 < 0.12 or a1 <= sh.t0 or a0 >= sh.t1:
                         continue
                     d = min(a1 - a0, 0.6)
@@ -698,6 +790,15 @@ def talk_pass(load):
                         sh.loops.append(dict(layer=f"{a}-bas", type="oscillate", prop="rotate", amp=1.4 * sg, **win))
                     else:
                         sh.loops.append(dict(layer=f"{a}-bas", type="oscillate", prop="rotate", amp=4.0 * sg, **win))
+                    # Subtle brow punctuation on emphasized/longer words (skip if user keyed brows manually)
+                    if a1 - a0 >= 0.34 and l0 - last_brow >= 1.1 and f"{a}-kas" not in sh.tracks:
+                        bd = min(a1 - a0, 0.55)
+                        sh.loops.append(dict(layer=f"{a}-kas", type="oscillate", prop="y",
+                                             amp=-5.5 if por else -0.45,
+                                             t0=l0, t1=round(l0 + bd, 3), period=round(2 * bd, 3), phase=0, ramp=0.06))
+                        last_brow = l0
+                if pause_blinks:
+                    sh.loops.append(dict(layer=f"{a}-goz", type="blink", times=pause_blinks, duration=0.16))
 
 
 # ============================================================== spec
@@ -731,7 +832,7 @@ def build(title, out="spec.json", audio=None, extra=None, letterbox=2.39, size=(
             "defaultEase": "easeInOutSine", "letterbox": letterbox, "scenes": scenes,
             "audio": [dict(a, file=rel(a["file"])) for a in fa_d.get("audio", [])],
             "subtitles": [dict(x, **({"from": rel(x["from"])} if "from" in x else {})) for x in fa_d.get("subtitles", [])],
-            "lipsync": lipsync_entries(all_ids), "crf": 22, "grain": 4}
+            "lipsync": lipsync_entries(all_ids), "crf": 22, "grain": 4, "loudness": -14}
     spec.update(extra or {})
     (ROOT / out).write_text(json.dumps(spec, ensure_ascii=False, indent=1), encoding="utf8")
     lens = [s.t1 - s.t0 for s in SHOTS]

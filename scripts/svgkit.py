@@ -17,6 +17,8 @@ Hepsi SVG metni (str) döndürür. Renk verilmezse OL (kontur) kullanılır; OL'
   frame        cetvelli çok çizgili çerçeve (minyatür, kitap sayfası)
   cartouche    yazı kartuşu (başlık levhası)
   pivot        döner parça grubu: pivot noktası grubun (0,0)'ı
+  viseme_mouth 6 şekilli viseme ağız seti ({id}-agiz-rest/A/E/O/MBP/FV) — film.py dudak senkronu için
+  brows        ayrı sol/sağ kaş grubu ({id}-kas, -kas-l, -kas-r) — yukarı/aşağı ve eğim animasyonu için
 """
 import math
 import random
@@ -140,5 +142,64 @@ def cartouche(cx, y, text, w=None, h=62, size=34, fill="#22408f", border="#c99a2
             f'font-family="{font}"{style} font-size="{size}" fill="{ink}">{text}</text></g>')
 
 
+def viseme_mouth(cid, cx, cy, s=1.0, lip="#a04842", dark="#4a1410", teeth="#f0e8da", tongue="#b04c46",
+                 ol=None, expr="neutral"):
+    """6 şekilli viseme ağız grubu ({cid}-agiz-rest/A/E/O/MBP/FV).
+
+    Merkezi (cx, cy) noktasına oturur; rest dışındaki şekiller style="display:none" ile gizlidir
+    (opacity="0" kullanma). expr: neutral|smile|sad|worried|stern|angry|surprised.
+    """
+    ol = ol or OL
+    cd = {"smile": -3.2, "happy": -4.0, "sad": 3.2, "worried": 2.2, "stern": 1.6, "angry": 2.8}.get(expr, 0.5)
+    o = [f'<g id="{cid}-agiz" transform="translate({cx:.1f},{cy:.1f}) scale({s:.3f})">']
+    # rest (ifade duygusunu taşır)
+    if expr in ("surprised", "fear"):
+        rest = (f'<ellipse cx="0" cy="1" rx="5.5" ry="6.2" fill="{dark}" stroke="{ol}" stroke-width="1.4"/>'
+                f'<ellipse cx="0" cy="1" rx="6.6" ry="7.2" fill="none" stroke="{lip}" stroke-width="1.6" opacity="0.8"/>')
+    elif expr == "happy":
+        rest = (f'<path d="M-10,-1 Q0,9 10,-1 Q0,2 -10,-1 Z" fill="{dark}" stroke="{ol}" stroke-width="1.3"/>'
+                f'<path d="M-8,0 Q0,3 8,0 L7,2.4 Q0,4 -7,2.4 Z" fill="{teeth}"/>')
+    else:
+        rest = f'<path d="M-9,{cd:.1f} Q0,{cd * -0.4 + 1.2:.1f} 9,{cd:.1f}" fill="none" stroke="{ol}" stroke-width="2" stroke-linecap="round"/>'
+    shapes = {
+        "rest": rest,
+        "A": (f'<path d="M-10,-2 Q0,-4 10,-2 Q9,10 0,11 Q-9,10 -10,-2 Z" fill="{dark}" stroke="{ol}" stroke-width="1.4"/>'
+              f'<path d="M-7.5,-2 Q0,-3 7.5,-2 L6.8,1.2 Q0,1.8 -6.8,1.2 Z" fill="{teeth}"/>'
+              f'<ellipse cx="0" cy="7.2" rx="5.2" ry="2.6" fill="{tongue}"/>'),
+        "E": (f'<path d="M-11,-1.5 Q0,-3 11,-1.5 Q10,6 0,6.5 Q-10,6 -11,-1.5 Z" fill="{dark}" stroke="{ol}" stroke-width="1.4"/>'
+              f'<path d="M-8.5,-1.5 Q0,-2.2 8.5,-1.5 L8,1.2 Q0,1.6 -8,1.2 Z" fill="{teeth}"/>'
+              f'<path d="M-7,4.8 Q0,5.2 7,4.8 L6.5,3.2 Q0,3.6 -6.5,3.2 Z" fill="{teeth}" opacity="0.85"/>'),
+        "O": (f'<ellipse cx="0" cy="2.5" rx="6.2" ry="7.8" fill="{dark}" stroke="{lip}" stroke-width="2.2"/>'
+              f'<ellipse cx="0" cy="2.5" rx="6.2" ry="7.8" fill="none" stroke="{ol}" stroke-width="1.2"/>'
+              f'<path d="M-3.8,-3.5 Q0,-4.2 3.8,-3.5 L3.4,-1.6 Q0,-1.2 -3.4,-1.6 Z" fill="{teeth}"/>'),
+        "MBP": (f'<path d="M-9.5,0.5 Q0,-0.8 9.5,0.5" fill="none" stroke="{lip}" stroke-width="3.2" stroke-linecap="round"/>'
+                f'<path d="M-9.5,0.5 Q0,1.2 9.5,0.5" fill="none" stroke="{ol}" stroke-width="1.8" stroke-linecap="round"/>'),
+        "FV": (f'<path d="M-9.5,-1 Q0,-2 9.5,-1 Q8,4 0,4.2 Q-8,4 -9.5,-1 Z" fill="{dark}" stroke="{ol}" stroke-width="1.3"/>'
+               f'<path d="M-7.5,-1 L7.5,-1 L6.8,2.2 L-6.8,2.2 Z" fill="{teeth}"/>'
+               f'<path d="M-8.5,2.4 Q0,4.8 8.5,2.4" fill="none" stroke="{lip}" stroke-width="2.2" stroke-linecap="round"/>'),
+    }
+    for k, body in shapes.items():
+        st = '' if k == "rest" else ' style="display:none"'
+        o.append(f'<g id="{cid}-agiz-{k}"{st}>{body}</g>')
+    o.append("</g>")
+    return "".join(o)
+
+
+def brows(cid, cx, cy, span=26, w=2.4, color=None, expr="neutral"):
+    """Ayrı sol/sağ pivotlu kaşlar ({cid}-kas, {cid}-kas-l, {cid}-kas-r); rotate ile kızgın/üzgün eğim verilebilir."""
+    col = color or OL
+    half = span / 2
+    bw = span * 0.36
+    tilt = {"angry": 15, "stern": 10, "sad": -13, "worried": -15, "fear": -10}.get(expr, 0)
+    dy = {"surprised": -3.5, "fear": -2.5, "angry": 1.5, "stern": 1.0}.get(expr, 0.0)
+    l_rot = f" rotate({tilt})" if tilt else ""
+    r_rot = f" rotate({-tilt})" if tilt else ""
+    return (f'<g id="{cid}-kas" transform="translate({cx:.1f},{cy + dy:.1f})">'
+            f'<g id="{cid}-kas-l" transform="translate({-half * 0.65:.1f},0){l_rot}">'
+            f'<path d="M{-bw * 0.55:.1f},0.6 Q0,-2.2 {bw * 0.55:.1f},0.2" fill="none" stroke="{col}" stroke-width="{w}" stroke-linecap="round"/></g>'
+            f'<g id="{cid}-kas-r" transform="translate({half * 0.65:.1f},0){r_rot}">'
+            f'<path d="M{-bw * 0.55:.1f},0.2 Q0,-2.2 {bw * 0.55:.1f},0.6" fill="none" stroke="{col}" stroke-width="{w}" stroke-linecap="round"/></g></g>')
+
+
 __all__ = ["OL", "stroke2", "gopen", "pivot", "scallop", "shrink", "hill", "cypress", "flower", "tuft", "cloud",
-           "paper_filter", "paper_overlay", "frame", "cartouche", "math", "random"]
+           "paper_filter", "paper_overlay", "frame", "cartouche", "viseme_mouth", "brows", "math", "random"]

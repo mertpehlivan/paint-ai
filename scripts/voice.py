@@ -128,8 +128,10 @@ def srt_cues(words, t0, max_chars=84, min_dur=1.8):
     for c in cues:
         text = " ".join(x["word"] for x in c)
         if len(text) > 42:  # iki satıra böl, ortaya en yakın boşluktan
-            mid = min((i for i, ch in enumerate(text) if ch == " "), key=lambda i: abs(i - len(text) / 2))
-            text = text[:mid] + "\n" + text[mid + 1:]
+            spaces = [i for i, ch in enumerate(text) if ch == " "]
+            if spaces:
+                mid = min(spaces, key=lambda i: abs(i - len(text) / 2))
+                text = text[:mid] + "\n" + text[mid + 1:]
         out.append([t0 + c[0]["start"], t0 + c[-1]["end"], text])
     for i, cue in enumerate(out):  # okuma süresi: en az 1.8 sn (sonraki parçaya çarpmadan)
         limit = out[i + 1][0] - 0.05 if i + 1 < len(out) else cue[0] + 99
@@ -255,9 +257,9 @@ def cmd_tts(a):
             voice_id = spec["voices"][line["speaker"]]
             body = {"text": line["text"], "model_id": line.get("model", model),
                     "voice_settings": {**base_settings, **line.get("settings", {})}}
-            if i > 0:
+            if i > 0 and lines[i - 1].get("speaker") == line.get("speaker"):
                 body["previous_text"] = lines[i - 1]["text"]
-            if i + 1 < len(lines):
+            if i + 1 < len(lines) and lines[i + 1].get("speaker") == line.get("speaker"):
                 body["next_text"] = lines[i + 1]["text"]
             res = request("POST", f"/v1/text-to-speech/{voice_id}/with-timestamps", body=body,
                           query={"output_format": "mp3_44100_128"})
@@ -267,8 +269,10 @@ def cmd_tts(a):
             al = res.get("alignment") or res.get("normalized_alignment")
             dur = media_duration(mp3) or (al["character_end_times_seconds"][-1] + 0.1)
         words = words_from_alignment(al)
-        js.write_text(json.dumps({"text": line["text"], "speaker": line.get("speaker"), "duration": round(dur, 3),
-                                  "alignment": al, "words": words}, ensure_ascii=False, indent=1), encoding="utf-8")
+        sub_text = line.get("subtitle") or line["text"]
+        js.write_text(json.dumps({"text": line["text"], "subtitle": sub_text, "speaker": line.get("speaker"),
+                                  "duration": round(dur, 3), "alignment": al, "words": words},
+                                 ensure_ascii=False, indent=1), encoding="utf-8")
         manifest.append({"id": lid, "speaker": line.get("speaker"), "text": line["text"],
                          "file": mp3.name, "t": round(t, 3), "duration": round(dur, 3)})
         audio.append({"file": str(mp3.as_posix()), "t": round(t, 3), "volume": 1.0})
@@ -280,8 +284,13 @@ def cmd_tts(a):
         elif line.get("mouth"):
             lipsync.append({"layer": line["mouth"], "closed": line.get("mouth_closed"),
                             "alignment": str(js.as_posix()), "t": round(t, 3)})
-        subs.append({"from": str(js.as_posix()), "t": round(t, 3), "speaker": line.get("speaker")})
-        cues.extend(srt_cues(words, t))
+        if line.get("subtitle"):
+            subs.append({"t0": round(t, 3), "t1": round(t + max(1.8, dur + 0.6), 3),
+                         "text": sub_text, "speaker": line.get("speaker")})
+            cues.append([t, t + max(1.8, dur + 0.6), sub_text])
+        else:
+            subs.append({"from": str(js.as_posix()), "t": round(t, 3), "speaker": line.get("speaker")})
+            cues.extend(srt_cues(words, t))
         print(f"{lid}: {dur:5.2f} sn @ {t:6.2f}  {line.get('speaker', '')}: {line['text'][:50]}")
         t += dur + line.get("pause_after", a.gap)
 

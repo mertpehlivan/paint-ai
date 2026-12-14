@@ -282,7 +282,7 @@ def main():
             prev_view, prev_pos = v, pos
             t += args.step
 
-    # ---- MUTE: every lip-synced line should mostly be seen being spoken
+    # ---- MUTE: every lip-synced line should mostly be seen being spoken (inside camera frame & visible)
     svg_text = {}
     lines = {}                                  # one line may move several mouths (portrait + figure): group them
     for ls in raw.get("lipsync") or []:
@@ -301,6 +301,7 @@ def main():
         d = float(al.get("duration") or (words[-1]["end"] if words else 0))
         if d <= 0.3:
             continue
+        spk_ids = {i.split("-agiz")[0] for i in ids}
         seen, where = 0.0, None
         for sc, rs in zip(norm["scenes"], raw_scenes):
             a, b = max(t0, sc["start"]), min(t0 + d, sc["start"] + sc["duration"])
@@ -309,12 +310,56 @@ def main():
             svgp = (spec_path.parent / rs["svg"]).resolve()
             if svgp not in svg_text:
                 svg_text[svgp] = svgp.read_text(encoding="utf8") if svgp.exists() else ""
-            if any(f'id="{i}"' in svg_text[svgp] for i in ids):
+            if not any(f'id="{i}"' in svg_text[svgp] for i in ids):
+                if where is None:
+                    where = sc
+                continue
+            # If the speaker is a data-actor in this scene, check actual camera frame + opacity visibility
+            matched = [act for act in svg_cache.get(svgp, []) if act["id"] in spk_ids]
+            if not matched:
                 seen += b - a
-            elif where is None:
+                continue
+            tracks = sc.get("tracks", {})
+            cam = sc.get("cam") or []
+            st = a - sc["start"]
+            et = b - sc["start"]
+            vis_dur = 0.0
+            cur_t = st
+            while cur_t < et - 1e-6:
+                dt = min(args.step, et - cur_t)
+                tm = cur_t + dt * 0.5
+                v = sample(cam, tm, sc.get("cam0") or sc.get("base"), log=True)
+                cx, cy, vw, vh = v
+                vx, vy = cx - vw / 2, cy - vh / 2
+                band_h = min(vh, vw / lb) if lb else vh
+                fr = (vx, vy + (vh - band_h) / 2, vx + vw, vy + (vh + band_h) / 2)
+                on_cam = False
+                for act in matched:
+                    ch = (tracks.get(act["id"]) or {}).get("channels", {})
+                    op = sample(ch.get("opacity"), tm, 1.0) * act["op"]
+                    if op < 0.1:
+                        continue
+                    dx = sample(ch.get("x"), tm, 0.0)
+                    dy = sample(ch.get("y"), tm, 0.0)
+                    s_ = sample(ch.get("scale"), tm, 1.0)
+                    if isinstance(s_, list):
+                        s_ = s_[1]
+                    fx, fy = act["x"] + dx, act["y"] + dy
+                    x0, y0, x1, y1 = act["box"]
+                    r = (fx + x0 * act["sx"] * s_, fy + y0 * act["sy"] * s_, fx + x1 * act["sx"] * s_, fy + y1 * act["sy"] * s_)
+                    hh = (r[3] - r[1]) * act["head"]
+                    head = (r[0] + (r[2] - r[0]) * 0.2, r[1], r[2] - (r[2] - r[0]) * 0.2, r[1] + hh)
+                    if rect_inter(head, fr) > 0:
+                        on_cam = True
+                        break
+                if on_cam:
+                    vis_dur += dt
+                cur_t += dt
+            seen += vis_dur
+            if vis_dur < (b - a) * 0.5 and where is None:
                 where = sc
         if seen < 0.5 * d and where is not None:
-            spk = "/".join(sorted({i.split("-agiz")[0] for i in ids}))
+            spk = "/".join(sorted(spk_ids))
             add("MUTE", where, t0 - where["start"],
                 f"'{spk}' speaks {d:.1f}s ({ap_.name}) but is on screen only {seen / d:.0%} of it: cut to the talker")
 

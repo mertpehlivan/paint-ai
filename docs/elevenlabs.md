@@ -85,6 +85,7 @@ Taslakta `eleven_flash_v2_5`, final kayıtta `eleven_multilingual_v2` veya `elev
 | `lines[].id` | dosya adı (`l01.mp3`, `l01.json`) |
 | `lines[].speaker` | `voices` içindeki ad; altyazıda da görünür |
 | `lines[].text` | söylenecek metin. Sayıları yazıyla yaz ("bin beş yüz elli sekiz"), kısaltma kullanma |
+| `lines[].subtitle` | (isteğe bağlı) ekranda ve `.srt`'de görünecek metin — ör. `text`'te `"bin altı yüz otuz dört"`, `subtitle`'da `"1634"` |
 | `lines[].pause_after` | bu satırdan sonra sessizlik (sn), varsayılan `--gap` |
 | `lines[].mouth` | SVG'de açık ağız katmanının id'si → dudak senkronu |
 | `lines[].mouth_closed` | kapalı ağız katmanı (opsiyonel) |
@@ -143,11 +144,11 @@ Format ayrıntıları: [film-yapimi.md](film-yapimi.md).
 
 ## Dudak senkronu için SVG hazırlığı
 
-Konuşan her karakterde iki katman:
-- `<path id="X-agiz-kapali" .../>` — normal kapalı ağız çizgisi
-- `<ellipse id="X-agiz" ... opacity="0"/>` — açık ağız (koyu iç, başlangıçta görünmez)
+Tercih edilen yol **6 şekilli viseme setidir** (`svgkit.viseme_mouth(cid, cx, cy)` veya `figkit.figure` / `figkit.portrait`):
+- `<g id="X-agiz">` içinde `X-agiz-rest` (görünür) ve `X-agiz-A`, `-E`, `-O`, `-MBP`, `-FV` (`style="display:none"` ile gizli; **`opacity="0"` kullanma**).
+- `dialog.json` satırında `"visemes": "X-agiz"` yazmak yeterlidir.
 
-`film.py`, alignment'taki ünlü harflerin (a e ı i o ö u ü …) etkin olduğu karelerde açık ağzı gösterir, ünsüz/boşluk/duraklamada kapatır. Daha zengin ağız şekilleri (A/O/M/F) için birden fazla katman çizip `film-yapimi.md`'deki gelişmiş yöntemi kullan.
+Uzak planlarda basit iki katmanlı ağız (`X-agiz` açık, `X-agiz-kapali` kapalı) da kullanılabilir; açık ağızı gizlemek için `opacity="0"` yerine `style="display:none"` kullan (`film.py` eski `opacity="0"` dosyalarını da otomatik temizler). `film.py`, Türkçe büyük/küçük harf (`İ`/`ı`), `ö→O` ve `ğ` uzatma kurallarıyla her karakterin birden çok repliğini çakışmadan tek zaman çizelgesinde sürer.
 
 ## Güvenlik ve maliyet
 - Anahtar yalnız `ELEVENLABS_API_KEY` ortam değişkeninde; repo'ya `.env` koyma (`.gitignore` bunu engeller).

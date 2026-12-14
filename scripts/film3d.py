@@ -79,9 +79,11 @@ def norm_materials(mats, where):
     return out
 
 
-MODEL_KEYS = {"id", "file", "position", "rotation", "scale", "fit", "framing", "lipsync", "clips", "tracks", "shading", "outline",
-              "castShadow", "receiveShadow", "inPlace", "t0", "t1", "show", "materials", "pose", "attach", "bob", "comment",
-              "_comment", "notes"}
+MODEL_KEYS = {"id", "file", "position", "rotation", "scale", "fit", "framing", "lipsync", "expressions", "blink",
+              "clips", "tracks", "shading", "outline", "castShadow", "receiveShadow", "inPlace", "t0", "t1", "show",
+              "materials", "pose", "attach", "bob", "comment", "_comment", "notes"}
+EXPR3D_KEYS = {"preset", "morphs", "t0", "t1", "weight", "fade", "fadeIn", "fadeOut", "ease", "comment", "_comment"}
+BLINK3D_KEYS = {"every", "offset", "jitter", "duration", "times", "t0", "t1", "weight", "comment", "_comment"}
 POSE_KEYS = {"bone", "rot", "rotation", "t0", "t1", "fade", "fadeIn", "fadeOut", "ease", "weight", "keys", "wave", "mode",
              "cycle", "comment", "_comment"}
 CLIP_KEYS = {"name", "clip", "t0", "t1", "start", "end", "from", "speed", "loop", "fade", "fadeIn",
@@ -292,6 +294,85 @@ LIP_PRESETS = {
 JAW_OPEN = {"A": 1.0, "O": 0.75, "E": 0.55, "U": 0.4, "L": 0.4, "I": 0.35, "WQ": 0.3, "etc": 0.3, "FV": 0.15,
             "MBP": 0.0, "rest": 0.0}
 
+# 3D facial expression presets (ARKit 52-blendshape naming; tolerant matcher maps _L/_R, case, prefixes).
+EXPR3D_PRESETS = {
+    "neutral": {},
+    "smile": {"mouthSmileLeft": 0.65, "mouthSmileRight": 0.65, "cheekSquintLeft": 0.35, "cheekSquintRight": 0.35,
+              "browOuterUpLeft": 0.15, "browOuterUpRight": 0.15},
+    "happy": {"mouthSmileLeft": 0.85, "mouthSmileRight": 0.85, "cheekSquintLeft": 0.55, "cheekSquintRight": 0.55,
+              "eyeSquintLeft": 0.3, "eyeSquintRight": 0.3, "jawOpen": 0.16,
+              "browOuterUpLeft": 0.25, "browOuterUpRight": 0.25},
+    "sad": {"browInnerUp": 0.75, "mouthFrownLeft": 0.55, "mouthFrownRight": 0.55,
+            "eyeSquintLeft": 0.15, "eyeSquintRight": 0.15},
+    "worried": {"browInnerUp": 0.7, "browDownLeft": 0.2, "browDownRight": 0.2,
+                "mouthFrownLeft": 0.35, "mouthFrownRight": 0.35, "mouthPressLeft": 0.2, "mouthPressRight": 0.2},
+    "stern": {"browDownLeft": 0.55, "browDownRight": 0.55, "eyeSquintLeft": 0.25, "eyeSquintRight": 0.25,
+              "mouthPressLeft": 0.45, "mouthPressRight": 0.45},
+    "angry": {"browDownLeft": 0.85, "browDownRight": 0.85, "eyeSquintLeft": 0.45, "eyeSquintRight": 0.45,
+              "noseSneerLeft": 0.4, "noseSneerRight": 0.4, "mouthFrownLeft": 0.4, "mouthFrownRight": 0.4,
+              "mouthPressLeft": 0.35, "mouthPressRight": 0.35},
+    "determined": {"browDownLeft": 0.45, "browDownRight": 0.45, "eyeSquintLeft": 0.3, "eyeSquintRight": 0.3,
+                   "mouthPressLeft": 0.35, "mouthPressRight": 0.35},
+    "fear": {"browInnerUp": 0.85, "eyeWideLeft": 0.75, "eyeWideRight": 0.75,
+             "mouthStretchLeft": 0.4, "mouthStretchRight": 0.4, "jawOpen": 0.22},
+    "surprised": {"browInnerUp": 0.85, "browOuterUpLeft": 0.75, "browOuterUpRight": 0.75,
+                  "eyeWideLeft": 0.85, "eyeWideRight": 0.85, "jawOpen": 0.36},
+}
+
+
+def norm_expressions3d(ex, where: str, D: float) -> list:
+    """Model facial expressions: [{"preset": "angry", "t0": 0, "t1": 4, "weight": 0.8, "fadeIn": 0.3}, ...]."""
+    out = []
+    for j, e in enumerate(as_list(ex)):
+        w = f"{where}.expressions[{j}]"
+        if not isinstance(e, dict):
+            die(f"{w}: object {{preset|morphs, t0, t1, weight, fade}} expected")
+        check_keys(e, EXPR3D_KEYS, w)
+        preset = e.get("preset")
+        if preset is not None and preset not in EXPR3D_PRESETS:
+            die(f"{w}.preset: {' | '.join(EXPR3D_PRESETS)} (got {preset!r})")
+        morphs = dict(EXPR3D_PRESETS.get(preset, {}))
+        for k, v in (e.get("morphs") or {}).items():
+            morphs[str(k)] = num(v, f"{w}.morphs.{k}")
+        if not morphs and preset != "neutral":
+            die(f"{w}: give 'preset' ({', '.join(EXPR3D_PRESETS)}) and/or 'morphs'")
+        fade = e.get("fade", 0.35)
+        out.append({
+            "morphs": morphs,
+            "t0": num(e.get("t0", 0), f"{w}.t0"),
+            "t1": num(e.get("t1", D), f"{w}.t1"),
+            "weight": num(e.get("weight", 1.0), f"{w}.weight"),
+            "fadeIn": num(e.get("fadeIn", fade), f"{w}.fadeIn"),
+            "fadeOut": num(e.get("fadeOut", fade), f"{w}.fadeOut"),
+            "ease": e.get("ease", "easeInOutSine"),
+        })
+    return out
+
+
+def norm_blink3d(bl, where: str):
+    """Model automatic/timed blinking: true or {"every": 3.5, "duration": 0.16, "times": [...]}."""
+    if not bl:
+        return None
+    if bl is True:
+        bl = {}
+    if not isinstance(bl, dict):
+        die(f"{where}.blink: true or object expected")
+    check_keys(bl, BLINK3D_KEYS, f"{where}.blink")
+    out = {
+        "every": num(bl.get("every", 3.4), f"{where}.blink.every"),
+        "offset": num(bl.get("offset", 0.7), f"{where}.blink.offset"),
+        "jitter": num(bl.get("jitter", 0.3), f"{where}.blink.jitter"),
+        "duration": num(bl.get("duration", 0.16), f"{where}.blink.duration"),
+        "weight": num(bl.get("weight", 1.0), f"{where}.blink.weight"),
+    }
+    if bl.get("times") is not None:
+        out["times"] = [num(x, f"{where}.blink.times") for x in as_list(bl["times"])]
+    if bl.get("t0") is not None:
+        out["t0"] = num(bl["t0"], f"{where}.blink.t0")
+    if bl.get("t1") is not None:
+        out["t1"] = num(bl["t1"], f"{where}.blink.t1")
+    return out
+
 
 def norm_lipsync3d(ls, where: str, base_dir: Path, fps: float):
     """Model lipsync: {"alignment", "t", "preset": "arkit"|"oculus", "morphs": {...}} or {"jaw": "Bone", ...}."""
@@ -445,6 +526,8 @@ def norm_model(m: dict, i: int, base_dir: Path, D: float, default_ease: str, fil
         "fit": norm_fit(m.get("fit"), where),
         "framing": framing_of(m.get("framing", "auto"), where),
         "lips": norm_lipsync3d(m.get("lipsync"), where, base_dir, fps),
+        "expressions": norm_expressions3d(m.get("expressions"), where, D),
+        "blink": norm_blink3d(m.get("blink"), where),
         "clips": clips,
         "ch": norm_vec_track(m.get("tracks") or [], f"{where}.tracks", default_ease, MODEL_PROPS),
         "shading": m.get("shading"), "outline": outline,
@@ -896,6 +979,20 @@ async function main() {
       return Object.assign({}, c, { action, dur: clip.duration, fe: easeFn(c.fadeEase) });
     });
     const M = { m, root, holder, mixer, segs, bones, ch: {} };
+    const normMorph = k => k.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '').replace(/left$/, 'l').replace(/right$/, 'r');
+    const allMorphs = new Map(), haveMorphs = new Set();
+    root.traverse(n => { if (n.isMesh && n.morphTargetDictionary) for (const [k, idx] of Object.entries(n.morphTargetDictionary)) {
+      haveMorphs.add(k); const nk = normMorph(k); (allMorphs.get(nk) || allMorphs.set(nk, []).get(nk)).push([n, idx]); } });
+    const bindMorphNames = (names, ctx, required) => {
+      const slots = {}, miss = [];
+      for (const n of names) { const list = allMorphs.get(normMorph(n)); if (list) slots[n] = list; else miss.push(n); }
+      if (required && names.size && miss.length === names.size) fail(`model '${m.id}' ${ctx}: none of the morph targets [${[...names].join(', ')}] exist. ` +
+        `Morph targets in the model: ${[...haveMorphs].join(', ') || '(none)'}`);
+      if (miss.length) info.warnings = (info.warnings || []).concat([`model '${m.id}' ${ctx}: morph targets not in model (ignored): ${miss.join(', ')}`]);
+      return slots;
+    };
+    const drivenMorphs = new Map();
+    const trackDriven = slots => { for (const list of Object.values(slots)) for (const pair of list) drivenMorphs.set(pair[0].uuid + ':' + pair[1], pair); };
     M.lips = m.lips.map(L => {                    // bind morph names / jaw bone once
       const o = { L };
       if (L.jaw) {
@@ -906,19 +1003,19 @@ async function main() {
         o.sign = L.jaw.axis.startsWith('-') ? -1 : 1;
       } else {
         const names = new Set(); for (const v of Object.values(L.morphs)) for (const n of Object.keys(v)) names.add(n);
-        // tolerant names: jawOpen = JawOpen = blendShape1.jawOpen; mouthSmileLeft = mouthSmile_L = mouthSmileL
-        const norm = k => k.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '').replace(/left$/, 'l').replace(/right$/, 'r');
-        const want = new Map([...names].map(n => [norm(n), n]));
-        o.slots = {}; const have = new Set();
-        root.traverse(n => { if (n.isMesh && n.morphTargetDictionary) for (const [k, idx] of Object.entries(n.morphTargetDictionary)) {
-          have.add(k); const w = want.get(norm(k)); if (w) (o.slots[w] = o.slots[w] || []).push([n, idx]); } });
-        const miss = [...names].filter(n => !o.slots[n]);
-        if (miss.length === names.size) fail(`model '${m.id}' lipsync: none of the morph targets [${[...names].join(', ')}] exist. ` +
-          `Morph targets in the model: ${[...have].join(', ') || '(none)'}`);
-        if (miss.length) info.warnings = (info.warnings || []).concat([`model '${m.id}' lipsync: morph targets not in model (ignored): ${miss.join(', ')}`]);
+        o.slots = bindMorphNames(names, 'lipsync', true);
+        trackDriven(o.slots);
       }
       return o;
     });
+    M.exprs = (m.expressions || []).map(E => {
+      const slots = bindMorphNames(new Set(Object.keys(E.morphs)), 'expressions', false);
+      trackDriven(slots);
+      return { E, slots, fe: easeFn(E.ease) };
+    });
+    M.blink = m.blink ? { B: m.blink, slots: bindMorphNames(new Set(['eyeBlinkLeft', 'eyeBlinkRight']), 'blink', false) } : null;
+    if (M.blink) trackDriven(M.blink.slots);
+    M.drivenMorphs = [...drivenMorphs.values()];
     M.pose = (m.pose || []).map(P => {            // additive bone rotations (pose overrides)
       const bone = root.getObjectByName(P.bone);
       if (!bone) fail(`model '${m.id}' pose: no bone '${P.bone}'. Bones: ${bones.join(', ') || '(none)'}`);
@@ -961,6 +1058,10 @@ async function main() {
     for (const o of M.lips) if (o.bone) o.bone.quaternion.copy(o.base);    // jaw: start from the bind pose
     for (const o of M.pose) o.bone.quaternion.copy(o.base);                 // pose bones too (no accumulation)
     M.mixer.update(0);       // evaluate every action at the .time set above -- no internal clock
+    for (const [mesh, idx] of (M.drivenMorphs || [])) mesh.morphTargetInfluences[idx] = 0;
+    // Merge lip-sync across all lines so earlier lines are never overwritten by later lines at rest.
+    const lipWeights = new Map(), jawBest = new Map();
+    let speechActivity = 0;
     for (const o of M.lips) {                      // lip-sync on top of the clip pose (~60 ms blend between shapes)
       const segs = o.L.segs; let cur = 'rest', prev = 'rest', u = 1;
       for (let i = 0; i < segs.length; i++) if (t >= segs[i][0] && t < segs[i][1]) {
@@ -970,15 +1071,63 @@ async function main() {
         let j = -1; for (let i = 0; i < segs.length; i++) if (segs[i][1] <= t) j = i;
         if (j >= 0 && segs[j][2] !== 'rest') { prev = segs[j][2]; u = clamp01((t - segs[j][1]) / 0.06); }
       }
+      if (cur !== 'rest') speechActivity = 1;
+      else if (prev !== 'rest') speechActivity = Math.max(speechActivity, 1 - u);
       if (o.bone) {
         const op = o.L.jaw.open, a = (op[prev] ?? 0) + ((op[cur] ?? 0) - (op[prev] ?? 0)) * u;
-        o.bone.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(o.axis, o.sign * a * o.L.jaw.deg * D2R));
+        const prevJ = jawBest.get(o.bone);
+        if (!prevJ || a > prevJ.a) jawBest.set(o.bone, { o, a });
       } else {
         const A = o.L.morphs[prev] || {}, B = o.L.morphs[cur] || {};
         for (const [n, list] of Object.entries(o.slots)) {
           const w = (A[n] ?? 0) + ((B[n] ?? 0) - (A[n] ?? 0)) * u;
-          for (const [mesh, idx] of list) mesh.morphTargetInfluences[idx] = w;
+          for (const [mesh, idx] of list) {
+            const k = mesh.uuid + ':' + idx;
+            const prevW = lipWeights.get(k);
+            if (!prevW || w > prevW.w) lipWeights.set(k, { mesh, idx, w });
+          }
         }
+      }
+    }
+    for (const { o, a } of jawBest.values()) {
+      o.bone.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(o.axis, o.sign * a * o.L.jaw.deg * D2R));
+    }
+    for (const { mesh, idx, w } of lipWeights.values()) mesh.morphTargetInfluences[idx] = w;
+    // Additive facial expressions (attenuate conflicting jaw/press morphs slightly during speech so lip-sync stays clear)
+    for (const o of (M.exprs || [])) {
+      const E = o.E; if (t < E.t0 || t > E.t1) continue;
+      let ew = E.weight;
+      if (E.fadeIn > 0) ew *= o.fe(clamp01((t - E.t0) / E.fadeIn));
+      if (E.fadeOut > 0) ew *= o.fe(clamp01((E.t1 - t) / E.fadeOut));
+      if (ew <= 0) continue;
+      for (const [n, list] of Object.entries(o.slots)) {
+        const nl = n.toLowerCase();
+        const damp = speechActivity > 0 && (nl.includes('jawopen') || nl.includes('mouthpress') || nl.includes('mouthclose')) ? (1 - 0.65 * speechActivity) : 1;
+        const add = (E.morphs[n] ?? 0) * ew * damp;
+        for (const [mesh, idx] of list) mesh.morphTargetInfluences[idx] = clamp01((mesh.morphTargetInfluences[idx] || 0) + add);
+      }
+    }
+    // Automatic or timed eye blinking (fast close 40%, slower open 60%)
+    if (M.blink) {
+      const B = M.blink.B, d = B.duration || 0.16;
+      if ((B.t0 == null || t >= B.t0) && (B.t1 == null || t <= B.t1)) {
+        let times = B.times;
+        if (!times) {
+          const ev = B.every || 3.4, off = B.offset ?? 0.7, jit = B.jitter ?? 0.3, k0 = Math.floor((t - off) / ev);
+          times = [];
+          for (let i = k0 - 1; i <= k0 + 1; i++) if (i >= 0) {
+            const h_ = Math.abs(Math.sin(i * 127.1 + 311.7) * 43758.5453) % 1;
+            times.push(off + i * ev + (h_ - 0.5) * jit * ev);
+          }
+        }
+        let c = 0;
+        const blClose = easeFn('easeOutQuad'), blOpen = easeFn('easeInOutQuad');
+        for (const tb of times) {
+          const u = (t - tb) / d;
+          if (u >= 0 && u <= 1) c = Math.max(c, u < 0.4 ? blClose(u / 0.4) : 1 - blOpen((u - 0.4) / 0.6));
+        }
+        if (c > 0) for (const list of Object.values(M.blink.slots))
+          for (const [mesh, idx] of list) mesh.morphTargetInfluences[idx] = clamp01((mesh.morphTargetInfluences[idx] || 0) + c * (B.weight ?? 1));
       }
     }
     for (const o of M.pose) {                      // pose overrides on top of clip + lip-sync, in bone space

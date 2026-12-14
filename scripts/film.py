@@ -57,7 +57,15 @@ OVERLAP_TRANSITIONS = {"crossfade", "dissolve", "wipe-left", "wipe-right", "wipe
                        "wipe-down", "iris", "slide-left", "slide-right", "whip-left", "whip-right"}
 DIP_TRANSITIONS = {"fade", "fadeblack", "dip", "fadewhite"}
 # Vowels (Turkish + Latin) -> "mouth open" for the simple lip-sync heuristic.
-VOWELS = set("aeıioöuüâîûyAEIİOÖUÜÂÎÛYàáäèéêëìíòóôùúåæøœ")
+_TR_LOWER = str.maketrans({"İ": "i", "I": "ı"})
+
+
+def _tr_lower(ch: str) -> str:
+    """Turkish-safe lowercase (avoids Python's 'İ'.lower() == 'i\\u0307' 2-char bug)."""
+    return ch.translate(_TR_LOWER).lower().replace("\u0307", "")
+
+
+VOWELS = set("aeıioöuüâîûàáäèéêëìíòóôùúåæøœ")
 
 WARNINGS: list[str] = []
 LOG_TAG = "film"  # message prefix; film3d.py (which imports these helpers) sets "film3d"
@@ -216,7 +224,7 @@ def mouth_open_intervals(al: dict, offset: float, fps: float) -> list[list[float
     iv = []
     if al["chars"]:
         for c, a, b in al["chars"]:
-            if c in VOWELS and b > a:
+            if _tr_lower(c) in VOWELS and b > a:
                 iv.append([a + offset, max(b, a + min_len) + offset])
     else:  # words only: open/close at ~8 Hz inside each word
         for _, a, b in al["words"]:
@@ -228,42 +236,61 @@ def mouth_open_intervals(al: dict, offset: float, fps: float) -> list[list[float
 
 
 # Visemes (Preston Blair style mouth set) for Turkish + Latin letters.
-VISEME_LETTERS = {"A": "aâáàäå", "E": "eéêëæ", "I": "ıiîíìy", "O": "oóôòõ", "U": "öuüûúùø",
+# Turkish phonetics: 'ö' is rounded-open (O, not tight U); 'ğ' lengthens the previous vowel;
+# 'y' is a brief palatal glide (falls to 'etc' so it does not steal adjacent open vowels like 'ya'/'yo').
+VISEME_LETTERS = {"A": "aâáàäå", "E": "eéêëæ", "I": "ıiîíì", "O": "oöóôòõø", "U": "uüûúù",
                   "MBP": "mbp", "FV": "fv", "L": "l", "WQ": "wq"}
 VISEME_OF = {ch: k for k, letters in VISEME_LETTERS.items() for ch in letters}
+VISEME_HOLD = set("ğ")
+VISEME_VOWELS = {"A", "E", "I", "O", "U"}
 VISEME_FALLBACK = {"I": "E", "U": "O", "O": "A", "E": "A", "WQ": "U", "L": "etc", "FV": "etc",
                    "etc": "E", "MBP": "rest", "A": None, "rest": None}
 VISEME_KEYS = set(VISEME_FALLBACK)
+VISEME_OPEN = {"A": 1.0, "O": 0.8, "E": 0.6, "L": 0.48, "U": 0.42, "WQ": 0.38, "I": 0.35, "etc": 0.22, "FV": 0.14,
+               "MBP": 0.0, "rest": 0.0}
 
 
 def viseme_of(ch: str):
-    c = ch.lower()
+    c = _tr_lower(ch)
+    if not c:
+        return None
+    if c in VISEME_HOLD:
+        return "_hold"
     if c in VISEME_OF:
         return VISEME_OF[c]
     return "etc" if c.isalpha() else None          # other consonants: teeth together, lips slightly open
 
 
-VISEME_PRIORITY = {"MBP": 6, "A": 5, "O": 5, "E": 5, "I": 5, "U": 5, "FV": 4, "WQ": 3, "L": 2, "etc": 1}
+VISEME_PRIORITY = {"MBP": 6.0, "A": 5.4, "O": 5.3, "E": 5.2, "U": 5.1, "I": 5.0,
+                   "FV": 4.0, "WQ": 3.0, "L": 2.0, "etc": 1.0}
 
 
 def viseme_segments(al: dict, offset: float, fps: float, lead: float | None = None) -> list[list]:
     """Alignment -> [[t0, t1, viseme], ...] on the global timeline, animated "on twos": every 2-frame window
-    shows the most visible shape spoken in it (lip closure M/B/P first, then open vowels, F/V, ...), so each
-    shape holds >= 2 frames and short vowels are not swallowed. The mouth leads the sound by one frame;
-    silences > 0.12 s close it ('rest')."""
+    shows the most visible shape spoken in it (lip closure M/B/P first when meaningfully present, then open vowels
+    weighted by openness + overlap duration, F/V, ...), so each shape holds >= 2 frames and short vowels are not
+    swallowed. The mouth leads the sound by one frame; silences > 0.12 s close it ('rest')."""
     lead = 1.0 / fps if lead is None else lead
     step, close_gap = 2.0 / fps, 0.12
     raw = []
     if al["chars"]:
+        prev_v = None
         for c, a, b in al["chars"]:
             v = viseme_of(c)
+            if v == "_hold":
+                v = prev_v if prev_v in VISEME_VOWELS else None
             if v and b > a:
                 raw.append((a + offset - lead, b + offset - lead, v))
-    else:                                           # words only: alternate A / rest at ~8 Hz
-        for _, a, b in al["words"]:
-            t = a
+                if v in VISEME_VOWELS:
+                    prev_v = v
+            elif v is None and c.isspace():
+                prev_v = None
+    else:                                           # words only: alternate A / E / rest at ~8 Hz
+        for wi, (_, a, b) in enumerate(al["words"]):
+            t, k_ = a, 0
             while t < b:
-                raw.append((t + offset - lead, min(b, t + 0.07) + offset - lead, "A")); t += 0.125
+                raw.append((t + offset - lead, min(b, t + 0.07) + offset - lead, "A" if (wi + k_) % 2 == 0 else "E"))
+                t += 0.125; k_ += 1
     if not raw:
         return []
     raw.sort()
@@ -273,12 +300,19 @@ def viseme_segments(al: dict, offset: float, fps: float, lead: float | None = No
         w0, w1 = k * step, (k + 1) * step
         while j < len(raw) and raw[j][1] <= w0:
             j += 1
-        best = None
+        durs: dict[str, float] = {}
         for c0, c1, v in raw[j:]:
             if c0 >= w1:
                 break
-            if c1 > w0 and (best is None or VISEME_PRIORITY[v] > VISEME_PRIORITY[best]):
-                best = v
+            ov = min(c1, w1) - max(c0, w0)
+            if ov > 0:
+                durs[v] = durs.get(v, 0.0) + ov
+        best = None
+        if durs:
+            # Avoid letting a 1-2 ms edge clip of MBP swallow an entire stressed vowel window.
+            if "MBP" in durs and len(durs) > 1 and durs["MBP"] < 0.18 * step:
+                durs.pop("MBP")
+            best = max(durs, key=lambda v: (VISEME_PRIORITY[v], durs[v]))
         wins.append([w0, w1, best]); k += 1
     out = []
     for w0, w1, v in wins:
@@ -593,8 +627,9 @@ def normalize(spec: dict, base_dir: Path, allow_no_svg: bool = False) -> dict:
         for sc in scenes:
             collect(sc["_raw"], sc["start"], sc["index"])
 
-    # lip-sync: alignment -> open-mouth intervals, attached (in scene-local time) to every
-    # scene that contains the layer and overlaps in time.
+    # lip-sync: alignment -> open-mouth intervals or viseme segments, merged per mouth layer set
+    # in each scene so multiple lines spoken by the same character never overwrite each other.
+    vis_by_scene: list[dict[tuple, dict]] = [{} for _ in scenes]
     for l in lips:
         if "visemes" in l:
             if "alignment" not in l:
@@ -603,18 +638,32 @@ def normalize(spec: dict, base_dir: Path, allow_no_svg: bool = False) -> dict:
             al = load_alignment((base_dir / l["alignment"]).resolve())
             segs = []
             for a, b, v in viseme_segments(al, l["t"], fps, l.get("lead")):
-                if segs and segs[-1][2] == vm[v]:
+                op = round(VISEME_OPEN.get(v, 0.0), 2)
+                if segs and segs[-1][2] == vm[v] and segs[-1][3] == op:
                     segs[-1][1] = b                 # e.g. 'etc' and 'I' both fall back to the E layer
                 else:
-                    segs.append([a, b, vm[v]])
+                    segs.append([a, b, vm[v], op])
             ids = sorted({i for i in vm.values() if i})
+            key = tuple(ids)
             for sc in scenes:
                 if l["_scene"] is not None and l["_scene"] != sc["index"]:
                     continue
                 if l["_scene"] is None and not any(i in sc["ids"] for i in ids):
                     continue
-                local = [[a - sc["start"], b - sc["start"], i] for a, b, i in segs if b > sc["start"] and a < sc["end"]]
-                sc["visemes"].append({"ids": ids, "rest": vm["rest"], "segs": local})
+                local = [[round(a - sc["start"], 4), round(b - sc["start"], 4), i, op]
+                         for a, b, i, op in segs if b > sc["start"] and a < sc["end"]]
+                bucket = vis_by_scene[sc["index"]]
+                if key not in bucket:
+                    bucket[key] = {"ids": ids, "rest": vm["rest"], "segs": [],
+                                   "jaw": l.get("jaw"), "jawAmp": num(l.get("jawAmp", 2.5), "lipsync.jawAmp"),
+                                   "moustache": l.get("moustache"),
+                                   "moustacheAmp": num(l.get("moustacheAmp", 1.2), "lipsync.moustacheAmp")}
+                else:
+                    if l.get("jaw") and not bucket[key].get("jaw"):
+                        bucket[key]["jaw"] = l.get("jaw")
+                    if l.get("moustache") and not bucket[key].get("moustache"):
+                        bucket[key]["moustache"] = l.get("moustache")
+                bucket[key]["segs"].extend(local)
             continue
         if "layer" not in l or "alignment" not in l:
             die(f"lipsync entry needs 'layer' and 'alignment': {l}")
@@ -628,6 +677,10 @@ def normalize(spec: dict, base_dir: Path, allow_no_svg: bool = False) -> dict:
             local = [[a - sc["start"], b - sc["start"]] for a, b in iv if b > sc["start"] and a < sc["end"]]
             if local or l["_scene"] == sc["index"]:
                 sc["lipsync"].append({"open": l["layer"], "closed": l.get("closed"), "intervals": local})
+    for sc, bucket in zip(scenes, vis_by_scene):
+        for entry in bucket.values():
+            entry["segs"].sort(key=lambda s: s[0])
+            sc["visemes"].append(entry)
 
     # talk loops with "who": speak during subtitles of that speaker
     for sc in scenes:
@@ -990,16 +1043,29 @@ const scenes = S.scenes.map(sc => {
       return shapes[p];
     });
   }
-  // lip-sync from alignment: open layer visible while speaking a vowel, closed otherwise
+  // lip-sync from alignment: open layer visible while speaking a vowel, closed otherwise.
+  // Clear static opacity="0" on speech mouth layers so display toggling actually reveals them.
+  const clearHiddenOpacity = e => { if (e && (e.getAttribute('opacity') === '0' || e.style.opacity === '0')) { e.removeAttribute('opacity'); e.style.opacity = ''; } };
   const lips = sc.lipsync.map(ls => {
-    const o = find(ls.open); if (!o) missing.add(ls.open);
+    const o = find(ls.open); if (!o) missing.add(ls.open); else clearHiddenOpacity(o);
     const c = ls.closed ? find(ls.closed) : null; if (ls.closed && !c) missing.add(ls.closed);
     return { o, c, iv: ls.intervals };
   }).filter(l => l.o);
-  const visemes = (sc.visemes || []).map(v => {
-    const els = {}; for (const id of v.ids) { const e = find(id); if (!e) missing.add(id); else els[id] = e; }
-    return { els, rest: v.rest, segs: v.segs };
-  });
+  const visMap = new Map();
+  for (const v of (sc.visemes || [])) {
+    const key = v.ids.join('|');
+    if (visMap.has(key)) { visMap.get(key).segs.push(...v.segs); continue; }
+    const els = {}; for (const id of v.ids) { const e = find(id); if (!e) missing.add(id); else { clearHiddenOpacity(e); els[id] = e; } }
+    const jawEl = v.jaw && !layers[v.jaw] ? find(v.jaw) : null;
+    const mstEl = v.moustache && !layers[v.moustache] ? find(v.moustache) : null;
+    visMap.set(key, {
+      els, rest: v.rest, segs: v.segs.slice(),
+      jaw: jawEl ? { el: jawEl, orig: jawEl.getAttribute('transform') || '', amp: v.jawAmp ?? 2.5 } : null,
+      mst: mstEl ? { el: mstEl, orig: mstEl.getAttribute('transform') || '', amp: v.moustacheAmp ?? 1.2 } : null,
+    });
+  }
+  const visemes = [...visMap.values()];
+  for (const v of visemes) v.segs.sort((a, b) => a[0] - b[0]);
   // merge lip-sync entries that drive the same layer
   const lipMap = new Map();
   for (const l of lips) { const k = l.o; if (lipMap.has(k)) lipMap.get(k).iv.push(...l.iv); else lipMap.set(k, l); }
@@ -1124,9 +1190,34 @@ function applyScene(s, lt) {
   for (const Lt of s.letters) applyLetters(Lt, lt);
   for (const sw of s.switches) { const show = sw.getShow(lt); for (const k of sw.kids) k.style.display = (k.id === sw.prefix + show) ? '' : 'none'; }
   for (const v of s.visemes) {
-    let id = v.rest;
-    for (const [a, b, i] of v.segs) if (lt >= a && lt < b) { id = i; break; }
+    let id = v.rest, op = 0, prevOp = 0, u = 1;
+    const segs = v.segs;
+    for (let idx = 0; idx < segs.length; idx++) {
+      const sg = segs[idx];
+      if (lt >= sg[0] && lt < sg[1]) {
+        id = sg[2]; op = sg[3] ?? (id === v.rest ? 0 : 0.6);
+        prevOp = idx > 0 && segs[idx - 1][1] >= sg[0] - 1e-4 ? (segs[idx - 1][3] ?? 0) : 0;
+        u = Math.max(0, Math.min(1, (lt - sg[0]) / 0.05));
+        break;
+      }
+    }
+    if (id === v.rest && segs.length) {
+      let last = -1;
+      for (let idx = 0; idx < segs.length; idx++) if (segs[idx][1] <= lt) last = idx;
+      if (last >= 0) { prevOp = segs[last][3] ?? 0; u = Math.max(0, Math.min(1, (lt - segs[last][1]) / 0.06)); }
+    }
     for (const [k, e] of Object.entries(v.els)) e.style.display = (k === id) ? '' : 'none';
+    const smoothOp = prevOp + (op - prevOp) * EASE.easeOutCubic(u);
+    if (v.jaw) {
+      const dy = smoothOp * v.jaw.amp;
+      const tr = (dy > 0.01 ? `translate(0 ${fx(dy)}) ` : '') + v.jaw.orig;
+      if (tr.trim()) v.jaw.el.setAttribute('transform', tr.trim()); else v.jaw.el.removeAttribute('transform');
+    }
+    if (v.mst) {
+      const dy = -smoothOp * v.mst.amp;
+      const tr = (Math.abs(dy) > 0.01 ? `translate(0 ${fx(dy)}) ` : '') + v.mst.orig;
+      if (tr.trim()) v.mst.el.setAttribute('transform', tr.trim()); else v.mst.el.removeAttribute('transform');
+    }
   }
   for (const l of s.lips) {
     const on = l.iv.some(([a, b]) => lt >= a && lt < b);

@@ -472,14 +472,14 @@ Preston Blair / Disney geleneğinden gelen ve Rhubarb Lip Sync'in "Preston Blair
 |---|---|---|---|
 | `A` | geniş açık çene | a â á à ä å | — |
 | `E` | yarı açık, yayvan | e é ê ë æ | A |
-| `I` | dar, yayvan, dişler görünür | ı i î í ì **y** | E → A |
-| `O` | yuvarlak açık | o ó ô ò õ | A |
-| `U` | büzük, öne çıkık | **ö** u ü û ú ù ø | O → A |
+| `I` | dar, yayvan, dişler görünür | ı i İ î í ì | E → A |
+| `O` | yuvarlak açık | o ö ó ô ò õ ø | A |
+| `U` | büzük, öne çıkık | u ü û ú ù | O → A |
 | `MBP` | dudaklar kapalı, hafif bastırılmış | m b p | rest |
 | `FV` | üst dişler alt dudakta | f v | etc → E → A |
 | `L` | dil üst dişlerin arkasında, ağız açık | l | etc → E → A |
 | `WQ` | çok büzük (yabancı sözcük) | w q | U → O → A |
-| `etc` | dişler yakın, dudak hafif aralık | diğer bütün harfler (c ç d g ğ h j k n r s ş t z x) | E → A |
+| `etc` | dişler yakın, dudak hafif aralık | diğer bütün harfler (c ç d g h j k n r s ş t y z x); `ğ` önceki ünlüyü uzatır | E → A |
 | `rest` | kapalı, gevşek | sessizlik | — |
 
 Lipsync girdisi `visemes` haritası alır (açık/kapalı yerine):
@@ -498,9 +498,17 @@ Lipsync girdisi `visemes` haritası alır (açık/kapalı yerine):
 - **"Twos" üzerinde canlandırma:** zaman çizelgesi 2 karelik pencerelere bölünür (24 fps'te 83 ms). Her pencere içinde konuşulan en "görünür" şekli gösterir. Öncelik: MBP (6) > ünlüler (5) > FV (4) > WQ (3) > L (2) > etc (1). Böylece her şekil en az 2 kare kalır ve dudak kapanması (m/b/p) hiç yutulmaz.
 - **Bir kare önden:** ağız sesi `1/fps` önceler (girdide `lead` ile saniye olarak değiştirilebilir). İzleyici dudağı sesten önce görmeyi doğal algılar, geç görmeyi "dublaj" gibi.
 - **Sessizlik:** 0,12 sn'den uzun boşluk `rest` olur; kısa boşluk önceki şekille köprülenir.
-- `ğ` ve `h` gibi harfler `etc`'ye düşer. Gerçekte ğ önceki ünlüyü uzatır, h sonraki ünlünün ağzını alır; twos penceresi ve öncelik bunu büyük ölçüde örter.
+- `ğ` önceki ünlüyü otomatik uzatır (ağzı kapatıp `etc`'ye düşürmez); `İ` Türkçe küçük `i`'ye çevrilir; aynı karakterin birden çok `lipsync` satırı sahnede tek zaman çizelgesinde birleştirilir.
 
 ### 8.3 3D'de
+
+Model içinde çoklu `lipsync` (liste olarak verilebilir; tüm satırlar çakışmadan birleştirilir), dinamik `expressions` (ARKit ön ayarları: `neutral`, `smile`, `happy`, `sad`, `worried`, `stern`, `angry`, `determined`, `fear`, `surprised` veya özel `morphs`) ve otomatik göz kırpma (`"blink": true` veya `{"every": 3.4, "times": [...]}`) desteklenir. İfadeler ve göz kırpma dudak senkronuyla toplamsal karışır; konuşma sırasında çakışan çene/dudak basma ağırlıkları otomatik yumuşatılır:
+
+```json
+"lipsync": [{"alignment": "ses/l01.json", "t": 1.0, "preset": "arkit"}, {"alignment": "ses/l02.json", "t": 5.2, "preset": "arkit"}],
+"expressions": [{"preset": "worried", "t0": 0, "t1": 4.8, "fadeIn": 0.3}, {"preset": "smile", "t0": 4.5, "t1": 9.0, "fadeIn": 0.4}],
+"blink": true
+```
 
 Model içinde `lipsync`: `{"alignment": "ses/l01.json", "t": 1.5, "preset": "arkit"}` (ARKit adları: `jawOpen`, `mouthFunnel`, `mouthPucker`...), `"preset": "oculus"` (`viseme_aa`, `viseme_PP`...), kendi eşlemen `"morphs": {"A": {"Surprised": 1}, "O": {...}}` (preset'in üstüne yazar; eksik viseme'ler 2D setteki gibi geri düşer) ya da morph yoksa çene/kafa kemiği: `{"alignment": ..., "jaw": "Jaw", "jawAxis": "x", "jawDeg": 18}` (açıklık A 1, O 0.75, E 0.55, I 0.35, MBP 0). Zamanlama 2D ile aynıdır (ikişer kare, öncelik, 1 kare önden); şekiller arası ~60 ms karışır ve klibin pozunun üstüne eklenir. Modelde hiçbir morph adı yoksa hata, modeldeki morph adlarını listeler. Morph adları esnek eşlenir: büyük/küçük harf, `mouthSmileLeft` = `mouthSmile_L` = `mouthSmileL`, `blendShape1.jawOpen` gibi önekler. KTX2/Basis sıkıştırmalı dokular (ARKit yüz taramaları) yüklenir. Gerçek ARKit yüzüyle (three.js `facecap.glb`) denendi: `examples/film3d-demo/spec3d-arkit.json`. Kendi eşlemende M/B/P için `mouthClose` kullanma: ARKit'te o şekil yalnız `jawOpen` ile birlikte geçerlidir, çene kapalıyken dudakları şişirir; `mouthPress` + az `mouthRoll` kullan. Meshy rig'i yüz kemiği ya da viseme blendshape'i içermez ([meshy-3d.md §5.7](meshy-3d.md#57-elevenlabs-sesi-ve-lip-sync-sınırları)); Meshy karakterinde konuşmayı geniş/orta planda jest klipleriyle taşı ya da yüzü 2D `overlaySvg` katmanında viseme ile çiz. Morph target'lı model (Ready Player Me, VRoid, ARKit yüz) varsa `--list-clips` "morph targets: yes" yazar. Başlangıç eşlemesi (film3d preset'leri buna yakındır):
 

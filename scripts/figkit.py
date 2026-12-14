@@ -214,21 +214,47 @@ EXPR = {
     "sad": dict(bi=-0.10, bo=0.045, knit=0.025, arch=0.35, up=0.80, lo=1.0, cd=0.065, mo=0.0, mw=0.95, press=False),
     "worried": dict(bi=-0.12, bo=0.0, knit=0.045, arch=0.6, up=1.10, lo=1.0, cd=0.04, mo=0.018, mw=0.93, press=False),
     "stern": dict(bi=0.085, bo=-0.035, knit=0.05, arch=0.45, up=0.78, lo=1.12, cd=0.035, mo=0.0, mw=1.0, press=True),
+    "angry": dict(bi=0.14, bo=-0.075, knit=0.07, arch=0.35, up=0.72, lo=1.22, cd=0.055, mo=0.035, mw=0.98, press=False),
+    "determined": dict(bi=0.055, bo=-0.02, knit=0.035, arch=0.55, up=0.85, lo=1.16, cd=0.018, mo=0.0, mw=1.0, press=True),
     "fear": dict(bi=-0.15, bo=-0.075, knit=0.035, arch=0.55, up=1.45, lo=0.95, cd=0.045, mo=0.08, mw=1.04,
                  press=False),
+    "surprised": dict(bi=-0.18, bo=-0.11, knit=-0.02, arch=1.35, up=1.55, lo=1.25, cd=0.01, mo=0.17, mw=0.76,
+                      press=False),
     "smile": dict(bi=-0.03, bo=-0.02, knit=0.0, arch=1.1, up=0.86, lo=1.45, cd=-0.075, mo=0.025, mw=1.1, press=False),
+    "happy": dict(bi=-0.05, bo=-0.03, knit=0.0, arch=1.15, up=0.82, lo=1.62, cd=-0.105, mo=0.11, mw=1.18, press=False),
 }
+EXPR_NAMES = tuple(EXPR.keys())
+CORE_EXPRS = ("neutral", "worried", "sad", "angry", "stern", "smile", "surprised")
+
+
+def _norm_exprs(expr, exprs=None):
+    """Return ordered deduplicated list of expression names, with initial `expr` first."""
+    base = expr if expr in EXPR else "neutral"
+    if not exprs:
+        return [base]
+    if exprs == "all":
+        pool = EXPR_NAMES
+    elif exprs == "core":
+        pool = CORE_EXPRS
+    else:
+        pool = exprs
+    out = [base]
+    for e in pool:
+        if e in EXPR and e not in out:
+            out.append(e)
+    return out
+
 
 VIS = {   # openings sized to read on a phone screen (a real jaw drop, not a slit)
-    "A": dict(w=0.9, op=0.42, tt=0.055, tongue=True),
-    "E": dict(w=1.12, op=0.26, tt=0.05, tb=0.04),
-    "I": dict(w=1.14, op=0.15, tt=0.045, tb=0.035),
-    "O": dict(w=0.6, op=0.34, rnd=True, tt=0.025),
-    "U": dict(w=0.44, op=0.17, rnd=True, pout=True),
+    "A": dict(w=0.9, op=0.44, tt=0.055, tongue=True),
+    "E": dict(w=1.14, op=0.26, tt=0.05, tb=0.04),
+    "I": dict(w=1.16, op=0.15, tt=0.048, tb=0.036),
+    "O": dict(w=0.62, op=0.36, rnd=True, tt=0.025),
+    "U": dict(w=0.42, op=0.16, rnd=True, pout=True),
     "MBP": dict(w=0.94, op=0.0, press=True),
-    "FV": dict(w=0.98, op=0.07, fv=True),
+    "FV": dict(w=0.98, op=0.08, fv=True),
     "L": dict(w=0.92, op=0.26, tt=0.045, tup=True),
-    "WQ": dict(w=0.52, op=0.2, rnd=True, pout=True),
+    "WQ": dict(w=0.50, op=0.20, rnd=True, pout=True),
     "etc": dict(w=1.02, op=0.12, tt=0.035, tb=0.03),
 }
 
@@ -663,7 +689,8 @@ def _ear(D, H, g, side, skin, lx, hi=False, k=4.0):
 
 
 # ================================================================ figure head (crowd / medium shots)
-def _fig_head(D, fid, H, g, ex, kind, hk, hc, hair, lx, back, beard, face_on, skin, fem, child, iris_c, k, rnd):
+def _fig_head(D, fid, H, g, ex, kind, hk, hc, hair, lx, back, beard, face_on, skin, fem, child, iris_c, k, rnd,
+              ex_list=None):
     R = H.R
     sh = shade(skin, -0.2)
     o = ""
@@ -686,7 +713,7 @@ def _fig_head(D, fid, H, g, ex, kind, hk, hc, hair, lx, back, beard, face_on, sk
     if not back:
         o += near_ears
     if face_on and not back:
-        o += _face_lo(D, fid, H, g, ex, skin, fem, child, iris_c, lx, beard, kind, hair, k, lw)
+        o += _face_lo(D, fid, H, g, ex, skin, fem, child, iris_c, lx, beard, kind, hair, k, lw, ex_list=ex_list)
     o += _hw(D, H, g, hk, hc, hair, lx, back, kind, "front", child=child, fem=fem, k=k, rnd=rnd)
     if back:
         o += near_ears
@@ -699,12 +726,22 @@ def _fig_head(D, fid, H, g, ex, kind, hk, hc, hair, lx, back, beard, face_on, sk
     return o
 
 
-def _face_lo(D, fid, H, g, ex, skin, fem, child, iris_c, lx, beard, kind, hair, k, lw):
+def _lid_mask_pts(U, Lw, pad_y):
+    """Upper and lower skin-lid cover polygons around an eye opening."""
+    u_top = [(p[0], p[1] - pad_y) for p in U]
+    l_bot = [(p[0], p[1] + pad_y) for p in Lw]
+    return _closed(u_top, U[::-1]), _closed(Lw, l_bot[::-1])
+
+
+def _face_lo(D, fid, H, g, ex, skin, fem, child, iris_c, lx, beard, kind, hair, k, lw, ex_list=None):
     R = H.R
     sh = shade(skin, -0.22)
     o = ""
     small = R * k < 11          # head radius under ~11 px: crowd scale, simplify
     ns = 1 if lx < 0 else -1    # nose shadow side
+    multi = ex_list and len(ex_list) > 1
+    eye_ex = (dict(ex, up=max(EXPR[e]["up"] for e in ex_list), lo=max(EXPR[e]["lo"] for e in ex_list))
+              if multi else ex)
     # sockets, cheek warmth, jaw
     for side in (-1, 1):
         c = H.S(side * 0.45, -0.03, -0.05)
@@ -735,12 +772,12 @@ def _face_lo(D, fid, H, g, ex, skin, fem, child, iris_c, lx, beard, kind, hair, 
         o += f'<path d="M{w[0]:.2f},{w[1] - 0.06 * R:.2f} q{side * 0.05 * R:.2f},{0.06 * R:.2f} 0,{0.1 * R:.2f}" stroke="{sh}" stroke-width="{lw(0.03, 0.4):.2f}" fill="none" opacity="0.45"/>'
     t = _NP(H, -ns * 0.03, g["nose_tip"] - 0.05, g["nose_p"] * 0.9)
     o += f'<ellipse cx="{t[0]:.2f}" cy="{t[1]:.2f}" rx="{0.06 * R:.2f}" ry="{0.05 * R:.2f}" fill="{shade(skin, 0.12)}" opacity="0.5"/>'
-    # eyes (blink group, gaze group clipped to the eye openings)
+    # eyes (blink group, gaze group clipped to the eye openings; optional switchable eyelid expressions)
     ec = H.S(0, 0.0, 0)
     alm, irs, lids = [], "", ""
     white = mix(skin, "#f2ece2", 0.55 if small else 0.7)
     for side in (-1, 1):
-        U, Lw = _eye_pts(H, g, side, ex)
+        U, Lw = _eye_pts(H, g, side, eye_ex)
         alm.append(_closed(U, Lw[::-1]))
         c, rx, ry = _iris(H, g, side)
         if small:
@@ -749,12 +786,29 @@ def _face_lo(D, fid, H, g, ex, skin, fem, child, iris_c, lx, beard, kind, hair, 
             irs += (f'<ellipse cx="{c[0]:.2f}" cy="{c[1]:.2f}" rx="{rx:.2f}" ry="{ry:.2f}" fill="{iris_c}"/>'
                     f'<ellipse cx="{c[0]:.2f}" cy="{c[1]:.2f}" rx="{rx * 0.45:.2f}" ry="{ry * 0.45:.2f}" fill="#120a06"/>'
                     f'<circle cx="{c[0] - 0.035 * R * (1 if lx < 0 else -1):.2f}" cy="{c[1] - 0.04 * R:.2f}" r="{0.025 * R:.2f}" fill="#fff" opacity="0.85"/>')
-        lid = [_lerp(U[0], U[1], 0.3)] + U[1:] + [(U[-1][0] + side * 0.04 * R, U[-1][1] + 0.01 * R)]
-        lids += f'<path d="{_open(lid)}" stroke="#24160e" stroke-width="{lw(0.06, 0.8):.2f}" fill="none" stroke-linecap="round"/>'
-        if not small:
-            lids += f'<path d="{_open(Lw[2:-1])}" stroke="{sh}" stroke-width="{lw(0.02, 0.35):.2f}" fill="none" opacity="0.6"/>'
-            cr = [(p[0], p[1] - (g["eye_up"] * 0.75) * R) for p in U[2:-2]]
-            o += f'<path d="{_open(cr)}" stroke="{sh}" stroke-width="{lw(0.02, 0.35):.2f}" fill="none" opacity="0.45"/>'
+        if not multi:
+            lid = [_lerp(U[0], U[1], 0.3)] + U[1:] + [(U[-1][0] + side * 0.04 * R, U[-1][1] + 0.01 * R)]
+            lids += f'<path d="{_open(lid)}" stroke="#24160e" stroke-width="{lw(0.06, 0.8):.2f}" fill="none" stroke-linecap="round"/>'
+            if not small:
+                lids += f'<path d="{_open(Lw[2:-1])}" stroke="{sh}" stroke-width="{lw(0.02, 0.35):.2f}" fill="none" opacity="0.6"/>'
+                cr = [(p[0], p[1] - (g["eye_up"] * 0.75) * R) for p in U[2:-2]]
+                o += f'<path d="{_open(cr)}" stroke="{sh}" stroke-width="{lw(0.02, 0.35):.2f}" fill="none" opacity="0.45"/>'
+    if multi:
+        kap = f'<g id="{fid}-kapak">'
+        for idx_e, ename in enumerate(ex_list):
+            e_ = EXPR[ename]
+            st_ = '' if idx_e == 0 else ' style="display:none"'
+            ek = ""
+            for side in (-1, 1):
+                Ue, Le = _eye_pts(H, g, side, e_)
+                ut, lb_ = _lid_mask_pts(Ue, Le, 0.28 * R)
+                ek += f'<path d="{ut}" fill="{skin}"/><path d="{lb_}" fill="{skin}"/>'
+                lid = [_lerp(Ue[0], Ue[1], 0.3)] + Ue[1:] + [(Ue[-1][0] + side * 0.04 * R, Ue[-1][1] + 0.01 * R)]
+                ek += f'<path d="{_open(lid)}" stroke="#24160e" stroke-width="{lw(0.06, 0.8):.2f}" fill="none" stroke-linecap="round"/>'
+                if not small:
+                    ek += f'<path d="{_open(Le[2:-1])}" stroke="{sh}" stroke-width="{lw(0.02, 0.35):.2f}" fill="none" opacity="0.6"/>'
+            kap += f'<g id="{fid}-kapak-{ename}"{st_}>{ek}</g>'
+        lids = kap + "</g>"
     clip = D.clip("".join(f'<path d="{a}"/>' for a in alm))
     kg = 0.11 * R          # one unit of {fid}-bak translate = this many figure units (a full side glance)
     o += (f'<g id="{fid}-goz" transform="translate({ec[0]:.2f},{ec[1]:.2f})"><g transform="translate({-ec[0]:.2f},{-ec[1]:.2f})">'
@@ -763,29 +817,40 @@ def _face_lo(D, fid, H, g, ex, skin, fem, child, iris_c, lx, beard, kind, hair, 
             f'<g id="{fid}-bak" transform="translate(0,0)"><g transform="scale({1 / kg:.4f}) translate({-ec[0]:.2f},{-ec[1]:.2f})">'
           + irs + "</g></g></g>"
           + "".join(f'<path d="{a}" fill="{D.lin([(0, "#2a1a12", 0.45), (0.45, "#2a1a12", 0.0)])}"/>' for a in alm)
-          + "</g>" + lids + "</g></g>")
-    # brows
+          + (lids if multi else "") + "</g>" + ("" if multi else lids) + "</g></g>")
+    # brows (split left/right for tilt; switchable per expression when exprs is given)
     bc = mix(hair, "#1a120c", 0.3) if kind != "priest" else "#7a7570"
     if fem:
         bc = mix(hair, skin, 0.2)
-    bpts = []
     br = ""
-    for side in (-1, 1):
-        p, w = _brow_pts(H, g, side, ex)
-        w = [max(x, (0.45 if fem else 0.6) / k) for x in w]
-        bpts += p
-        br += f'<path d="{limb(p, w)}" fill="{bc}"/>'
+    for side, sfx in ((-1, "l"), (1, "r")):
+        sc_ = H.S(side * (g["brow_in"] + g["brow_out"]) * 0.5, g["brow_y"], 0.03)
+        if multi:
+            sw_b = f'<g id="{fid}-kas-{sfx}-sw">'
+            for idx_e, ename in enumerate(ex_list):
+                p, w = _brow_pts(H, g, side, EXPR[ename])
+                w = [max(x, (0.45 if fem else 0.6) / k) for x in w]
+                st_ = '' if idx_e == 0 else ' style="display:none"'
+                sw_b += f'<g id="{fid}-kas-{sfx}-{ename}"{st_}><path d="{limb(p, w)}" fill="{bc}"/></g>'
+            inner_b = sw_b + "</g>"
+        else:
+            p, w = _brow_pts(H, g, side, ex)
+            w = [max(x, (0.45 if fem else 0.6) / k) for x in w]
+            inner_b = f'<path d="{limb(p, w)}" fill="{bc}"/>'
+        br += (f'<g id="{fid}-kas-{sfx}" transform="translate({sc_[0]:.2f},{sc_[1]:.2f})">'
+               f'<g transform="translate({-sc_[0]:.2f},{-sc_[1]:.2f})">{inner_b}</g></g>')
     bcx = H.S(0, g["brow_y"], 0.03)
     o += (f'<g id="{fid}-kas" transform="translate({bcx[0]:.2f},{bcx[1]:.2f})"><g transform="translate({-bcx[0]:.2f},{-bcx[1]:.2f})">'
           f'{br}</g></g>')
-    # beard mass (under the mouth), mouth, moustache
+    # beard mass (under the mouth), mouth, moustache — wrapped with ids so jaw/moustache sync with speech
     bcol = None
     if beard:
         bcol = "#8a8580" if kind == "priest" else ("#3a2a1e" if beard is True else beard)
-        o += _beard(D, H, g, kind, bcol, lx, False, rnd=random.Random(3), k=k)
-    o += _mouth_group(D, fid, H, g, ex, skin, fem, child, lx, k, hi=False, keys=("rest", "A", "E", "O", "MBP", "FV"))
+        o += f'<g id="{fid}-sakal">' + _beard(D, H, g, kind, bcol, lx, False, rnd=random.Random(3), k=k) + "</g>"
+    o += _mouth_group(D, fid, H, g, ex, skin, fem, child, lx, k, hi=False, keys=("rest", "A", "E", "O", "MBP", "FV"),
+                      ex_list=ex_list)
     if beard:
-        o += _moustache(D, H, g, bcol, lx, False, k=k)
+        o += f'<g id="{fid}-biyik">' + _moustache(D, H, g, bcol, lx, False, k=k) + "</g>"
     return o
 
 
@@ -840,9 +905,10 @@ def _moustache(D, H, g, bcol, lx, hi, k=4.0):
     o = ""
     R = H.R
     for sd in (-1, 1):
-        pts = [H.S(0.0, nb + 0.04, 0.12), H.S(sd * 0.16, nb + 0.05, 0.1), H.S(sd * 0.32, my - 0.1, 0.07),
-               H.S(sd * 0.42, my + 0.06, 0.05), H.S(sd * 0.36, my + 0.02, 0.05), H.S(sd * 0.22, my - 0.045, 0.08),
-               H.S(0.0, my - 0.055, 0.1)]
+        # Inner bottom arch clears the upper lip so open speech visemes remain readable
+        pts = [H.S(0.0, nb + 0.04, 0.12), H.S(sd * 0.16, nb + 0.05, 0.1), H.S(sd * 0.32, my - 0.11, 0.07),
+               H.S(sd * 0.43, my + 0.04, 0.05), H.S(sd * 0.36, my - 0.005, 0.05), H.S(sd * 0.22, my - 0.065, 0.08),
+               H.S(0.0, my - 0.075, 0.1)]
         o += f'<path d="{_closed(pts)}" fill="{gx(D, shade(bcol, 0.02), lx)}"/>'
         if hi:
             for i in range(14):
@@ -853,14 +919,24 @@ def _moustache(D, H, g, bcol, lx, hi, k=4.0):
     return o
 
 
-def _mouth_group(D, fid, H, g, ex, skin, fem, child, lx, k, hi=False, keys=("rest",), light=None):
+def _mouth_group(D, fid, H, g, ex, skin, fem, child, lx, k, hi=False, keys=("rest",), light=None, ex_list=None):
     R = H.R
     mc = H.S(0, g["mouth_y"], 0.05)
+    multi = ex_list and len(ex_list) > 1
     o = f'<g id="{fid}-agiz" transform="translate({mc[0]:.2f},{mc[1]:.2f})">'
     for vk in keys:
         st = '' if vk == "rest" else ' style="display:none"'
-        body = _mouth_hi(D, H, g, vk, ex, skin, fem, child, lx, light) if hi else _mouth_lo(D, H, g, vk, ex, skin, fem, child, lx, k)
-        o += f'<g id="{fid}-agiz-{vk}" transform="translate({-mc[0]:.2f},{-mc[1]:.2f})"{st}>{body}</g>'
+        if vk == "rest" and multi:
+            inner = ""
+            for idx_e, ename in enumerate(ex_list):
+                est = '' if idx_e == 0 else ' style="display:none"'
+                ebody = (_mouth_hi(D, H, g, "rest", EXPR[ename], skin, fem, child, lx, light) if hi
+                         else _mouth_lo(D, H, g, "rest", EXPR[ename], skin, fem, child, lx, k))
+                inner += f'<g id="{fid}-agiz-rest-{ename}"{est}>{ebody}</g>'
+            o += f'<g id="{fid}-agiz-rest" transform="translate({-mc[0]:.2f},{-mc[1]:.2f})"{st}>{inner}</g>'
+        else:
+            body = _mouth_hi(D, H, g, vk, ex, skin, fem, child, lx, light) if hi else _mouth_lo(D, H, g, vk, ex, skin, fem, child, lx, k)
+            o += f'<g id="{fid}-agiz-{vk}" transform="translate({-mc[0]:.2f},{-mc[1]:.2f})"{st}>{body}</g>'
     return o + "</g>"
 
 
@@ -1178,10 +1254,12 @@ def _legs_sit(D, fid, kind, xtra, shirt, vest, trou, cloak, lx, back, fem):
 # ================================================================ figure
 def figure(D, fid, x, y, h, kind="man", lx=-1, back=False, beard=False, arms="down", walk=False, face_on=True,
            shadow=True, shadow_dx=None, colors=None, op=1.0, cloak=None, skin=SKIN, extra="", turn=None, stance=None,
-           face=True, seed=None, expr="neutral", sit=False, staff=None):
+           face=True, seed=None, expr="neutral", exprs=None, sit=False, staff=None):
     """Painted figure, 100 units tall (scaled to h px), feet at (x, y).
 
-    expr: neutral|sad|worried|stern|fear|smile.  arms: down|clasp|hips|point|reach|hold|behind.
+    expr: neutral|sad|worried|stern|angry|determined|fear|surprised|smile|happy.
+    exprs: optional list (or "core"/"all") of switchable expressions for dynamic facial acting via stagekit sh.expr().
+    arms: down|clasp|hips|point|reach|hold|behind.
     staff=True|length|"#col": front (+x) hand grips an upright staff drawn inside that arm group.
     sit=True: seated front view (seat top at y=-26, feet at 0).  turn -1..1 = 3/4 head/torso turn (+ = toward +x).
     """
@@ -1260,8 +1338,9 @@ def figure(D, fid, x, y, h, kind="man", lx=-1, back=False, beard=False, arms="do
     if not back:
         nk += f'<path d="M{nk_t[0] - nw:.2f},{chin + 0.2:.2f} Q{nk_t[0]:.2f},{chin + 2.6:.2f} {nk_t[0] + nw:.2f},{chin + 0.2:.2f} L{nk_t[0] + nw:.2f},{chin - 1:.2f} L{nk_t[0] - nw:.2f},{chin - 1:.2f} Z" fill="{shade(skin, -0.3)}" opacity="0.5"/>'
     up += nk
+    ex_list = _norm_exprs(expr, exprs)
     hd = _fig_head(D, fid, H, g, ex, kind, hk, hc, hair, lx, back, beard, face and face_on, skin, fem, child, iris_c,
-                   sc, rnd)
+                   sc, rnd, ex_list=ex_list)
     up += f'<g id="{fid}-bas" transform="translate(0,-86)"><g transform="translate(0,86)">{hd}</g></g>'
     rx = (sw - 0.2) * tw * (1 if lx < 0 else -1)
     up += f'<path d="M{rx:.1f},-80 C{rx * 1.02:.1f},-66 {rx * 0.88:.1f},-56 {rx * 0.86:.1f},-48" stroke="#fff2d6" stroke-width="0.7" fill="none" opacity="0.32"/>'
@@ -1323,18 +1402,59 @@ def _bbox(pts):
     return (min(xs), min(ys), max(xs), max(ys))
 
 
-def _eyes_hi(D, pid, H, g, ex, skin, iris_c, lx, L, rnd, fem, child, old):
+def _eyes_hi(D, pid, H, g, ex, skin, iris_c, lx, L, rnd, fem, child, old, ex_list=None):
     R = H.R
     sh = mix(shade(skin, -0.25), L["sh"], 0.25)
     under, gz, over = "", "", ""
     ec = H.S(0, 0.0, 0)
     alm, irs, lidsh = [], "", ""
     lsd = -1 if lx < 0 else 1
+    multi = ex_list and len(ex_list) > 1
+    eye_ex = (dict(ex, up=max(EXPR[e]["up"] for e in ex_list), lo=max(EXPR[e]["lo"] for e in ex_list))
+              if multi else ex)
+
+    def _eye_over(e_):
+        ov, cr_ = "", ""
+        for side in (-1, 1):
+            Ue, Le = _eye_pts(H, g, side, e_, 11)
+            if multi:
+                ut, lb_ = _lid_mask_pts(Ue, Le, 0.32 * R)
+                ov += f'<path d="{ut}" fill="{skin}"/><path d="{lb_}" fill="{skin}"/>'
+            n = len(Ue)
+            lash_c = Ue[1:] + [(Ue[-1][0] + side * 0.05 * R, Ue[-1][1] - 0.012 * R)]
+            lw_ = [0.012 * R + 0.03 * R * (i / (len(lash_c) - 1)) ** 0.8 for i in range(len(lash_c))]
+            lw_[-1] = 0.006 * R
+            ov += f'<path d="{limb(lash_c, lw_)}" fill="#1e120c"/>'
+            for i in range(4, n, 1):
+                p = Ue[i]
+                ln = (0.045 + 0.02 * (i / n)) * R * (1.25 if fem else 0.8)
+                ov += (f'<path d="M{p[0]:.2f},{p[1]:.2f} q{side * ln * 0.3:.2f},{-ln * 0.6:.2f} {side * ln * 0.75:.2f},{-ln * 0.85:.2f}" '
+                       f'stroke="#1e120c" stroke-width="{0.008 * R:.2f}" fill="none" opacity="0.7"/>')
+            lo_rim = [(p[0], p[1] + 0.012 * R) for p in Le[1:-1]]
+            ov += f'<path d="{_open(lo_rim)}" stroke="{mix(skin, "#e0b0a0", 0.5)}" stroke-width="{0.016 * R:.2f}" fill="none" opacity="0.8"/>'
+            lo_sh = [(p[0], p[1] + 0.03 * R) for p in Le[2:]]
+            ov += f'<path d="{_open(lo_sh)}" stroke="{sh}" stroke-width="{0.014 * R:.2f}" fill="none" opacity="0.5"/>'
+            up = g["eye_up"] * e_["up"]
+            crease = [(p[0], p[1] - (0.075 + up * 0.35) * R * (math.sin(math.pi * i / (len(Ue) - 1)) ** 0.6))
+                      for i, p in enumerate(Ue)]
+            crease = crease[1:]
+            cr_ += f'<path d="{_closed(Ue[1:], crease[::-1])}" fill="{shade(skin, -0.02)}" opacity="0.6"/>'
+            cr_ += f'<path d="{_open(crease[1:-1])}" stroke="{sh}" stroke-width="{0.016 * R:.2f}" fill="none" opacity="0.55"/>'
+            m = crease[len(crease) // 2]
+            cr_ += f'<ellipse cx="{m[0]:.2f}" cy="{m[1] + 0.03 * R:.2f}" rx="{0.08 * R:.2f}" ry="{0.025 * R:.2f}" fill="{shade(skin, 0.12)}" opacity="0.35"/>'
+            bags = [(p[0], p[1] + (0.06 + (0.03 if old else 0)) * R) for p in Le[2:-1]]
+            cr_ += f'<path d="{_open(bags)}" stroke="{sh}" stroke-width="{0.012 * R:.2f}" fill="none" opacity="{0.45 if old else 0.22}"/>'
+            if old:
+                o_ = Ue[-1]
+                for j in range(3):
+                    cr_ += (f'<path d="M{o_[0] + side * 0.05 * R:.2f},{o_[1] + (j - 1) * 0.05 * R:.2f} q{side * 0.08 * R:.2f},{(j - 1) * 0.02 * R:.2f} {side * 0.15 * R:.2f},{(j - 1) * 0.05 * R:.2f}" '
+                            f'stroke="{sh}" stroke-width="{0.01 * R:.2f}" fill="none" opacity="0.5"/>')
+        return ov, cr_
+
     for side in (-1, 1):
-        U, Lw = _eye_pts(H, g, side, ex, 11)
+        U, Lw = _eye_pts(H, g, side, eye_ex, 11)
         a = _closed(U, Lw[::-1])
         alm.append(a)
-        bx = _bbox(U + Lw)
         # closed lid underneath (seen when the goz group squashes in a blink)
         mid_line = [_lerp(u, l_, 0.62) for u, l_ in zip(U, Lw)]
         shadow_side = (side > 0) == (lx < 0)
@@ -1361,75 +1481,74 @@ def _eyes_hi(D, pid, H, g, ex, skin, iris_c, lx, L, rnd, fem, child, old):
             lidsh += f'<path d="{a}" fill="{L["sh"]}" opacity="0.3"/>'
         car = U[0]
         lidsh += f'<ellipse cx="{car[0] + side * 0.035 * R:.2f}" cy="{car[1] + 0.005 * R:.2f}" rx="{0.035 * R:.2f}" ry="{0.024 * R:.2f}" fill="#d08a80" opacity="0.8"/>'
-        # upper lash line: tapered, thicker toward the outer corner, a few lashes
-        n = len(U)
-        lash_c = U[1:] + [(U[-1][0] + side * 0.05 * R, U[-1][1] - 0.012 * R)]
-        lw_ = [0.012 * R + 0.03 * R * (i / (len(lash_c) - 1)) ** 0.8 for i in range(len(lash_c))]
-        lw_[-1] = 0.006 * R
-        over += f'<path d="{limb(lash_c, lw_)}" fill="#1e120c"/>'
-        for i in range(4, n, 1):
-            p = U[i]
-            ln = (0.045 + 0.02 * (i / n)) * R * (1.25 if fem else 0.8)
-            over += (f'<path d="M{p[0]:.2f},{p[1]:.2f} q{side * ln * 0.3:.2f},{-ln * 0.6:.2f} {side * ln * 0.75:.2f},{-ln * 0.85:.2f}" '
-                     f'stroke="#1e120c" stroke-width="{0.008 * R:.2f}" fill="none" opacity="0.7"/>')
-        # lower lid: wet rim + soft lash shadow
-        lo_rim = [(p[0], p[1] + 0.012 * R) for p in Lw[1:-1]]
-        over += f'<path d="{_open(lo_rim)}" stroke="{mix(skin, "#e0b0a0", 0.5)}" stroke-width="{0.016 * R:.2f}" fill="none" opacity="0.8"/>'
-        lo_sh = [(p[0], p[1] + 0.03 * R) for p in Lw[2:]]
-        over += f'<path d="{_open(lo_sh)}" stroke="{sh}" stroke-width="{0.014 * R:.2f}" fill="none" opacity="0.5"/>'
     clip = D.clip("".join(f'<path d="{a}"/>' for a in alm))
     kg = 0.11 * R
-    gz_full = (f'<g id="{pid}-goz" transform="translate({ec[0]:.2f},{ec[1]:.2f})"><g transform="translate({-ec[0]:.2f},{-ec[1]:.2f})">'
-               + gz + f'<g clip-path="{clip}"><g transform="translate({ec[0]:.2f},{ec[1]:.2f}) scale({kg:.4f})">'
-               f'<g id="{pid}-bak" transform="translate(0,0)"><g transform="scale({1 / kg:.5f}) translate({-ec[0]:.2f},{-ec[1]:.2f})">'
-               + irs + "</g></g></g>" + lidsh + "</g>" + over + "</g></g>")
-    # lid skin above the lash line: crease, lid highlight, socket shadow (static)
-    lids = ""
-    for side in (-1, 1):
-        U, Lw = _eye_pts(H, g, side, ex, 11)
-        up = g["eye_up"] * ex["up"]
-        crease = [(p[0], p[1] - (0.075 + up * 0.35) * R * (math.sin(math.pi * i / (len(U) - 1)) ** 0.6))
-                  for i, p in enumerate(U)]
-        crease = crease[1:]
-        lids += f'<path d="{_closed(U[1:], crease[::-1])}" fill="{shade(skin, -0.02)}" opacity="0.6"/>'
-        lids += f'<path d="{_open(crease[1:-1])}" stroke="{sh}" stroke-width="{0.016 * R:.2f}" fill="none" opacity="0.55"/>'
-        m = crease[len(crease) // 2]
-        lids += f'<ellipse cx="{m[0]:.2f}" cy="{m[1] + 0.03 * R:.2f}" rx="{0.08 * R:.2f}" ry="{0.025 * R:.2f}" fill="{shade(skin, 0.12)}" opacity="0.35"/>'
-        bags = [(p[0], p[1] + (0.06 + (0.03 if old else 0)) * R) for p in Lw[2:-1]]
-        lids += f'<path d="{_open(bags)}" stroke="{sh}" stroke-width="{0.012 * R:.2f}" fill="none" opacity="{0.45 if old else 0.22}"/>'
-        if old:
-            o_ = U[-1]
-            for j in range(3):
-                lids += (f'<path d="M{o_[0] + side * 0.05 * R:.2f},{o_[1] + (j - 1) * 0.05 * R:.2f} q{side * 0.08 * R:.2f},{(j - 1) * 0.02 * R:.2f} {side * 0.15 * R:.2f},{(j - 1) * 0.05 * R:.2f}" '
-                         f'stroke="{sh}" stroke-width="{0.01 * R:.2f}" fill="none" opacity="0.5"/>')
+    if multi:
+        kap = f'<g id="{pid}-kapak">'
+        lids_sw = f'<g id="{pid}-kapak-ust">'
+        for idx_e, ename in enumerate(ex_list):
+            st_ = '' if idx_e == 0 else ' style="display:none"'
+            ov, cr_ = _eye_over(EXPR[ename])
+            kap += f'<g id="{pid}-kapak-{ename}"{st_}>{ov}</g>'
+            lids_sw += f'<g id="{pid}-kapak-ust-{ename}"{st_}>{cr_}</g>'
+        kap += "</g>"
+        lids = lids_sw + "</g>"
+        gz_full = (f'<g id="{pid}-goz" transform="translate({ec[0]:.2f},{ec[1]:.2f})"><g transform="translate({-ec[0]:.2f},{-ec[1]:.2f})">'
+                   + gz + f'<g clip-path="{clip}"><g transform="translate({ec[0]:.2f},{ec[1]:.2f}) scale({kg:.4f})">'
+                   f'<g id="{pid}-bak" transform="translate(0,0)"><g transform="scale({1 / kg:.5f}) translate({-ec[0]:.2f},{-ec[1]:.2f})">'
+                   + irs + "</g></g></g>" + lidsh + kap + "</g></g></g>")
+    else:
+        over, lids = _eye_over(ex)
+        gz_full = (f'<g id="{pid}-goz" transform="translate({ec[0]:.2f},{ec[1]:.2f})"><g transform="translate({-ec[0]:.2f},{-ec[1]:.2f})">'
+                   + gz + f'<g clip-path="{clip}"><g transform="translate({ec[0]:.2f},{ec[1]:.2f}) scale({kg:.4f})">'
+                   f'<g id="{pid}-bak" transform="translate(0,0)"><g transform="scale({1 / kg:.5f}) translate({-ec[0]:.2f},{-ec[1]:.2f})">'
+                   + irs + "</g></g></g>" + lidsh + "</g>" + over + "</g></g>")
     return under, gz_full, lids
 
 
-def _brows_hi(D, pid, H, g, ex, hair, skin, fem, rnd, kind):
+def _brows_hi(D, pid, H, g, ex, hair, skin, fem, rnd, kind, ex_list=None):
     R = H.R
     bc = mix(hair, "#1a120c", 0.25) if kind != "priest" else "#8a857e"
     if fem:
         bc = mix(hair, skin, 0.15)
-    o = ""
-    for side in (-1, 1):
-        p, w = _brow_pts(H, g, side, ex, 10)
-        o += f'<path d="{limb(p, w)}" fill="{bc}" opacity="0.55" filter="{D.blur(0.008 * R)}"/>'
+    multi = ex_list and len(ex_list) > 1
+
+    def _one(side, e_, seed_val):
+        r_ = random.Random(seed_val)
+        p, w = _brow_pts(H, g, side, e_, 10)
+        s_ = f'<path d="{limb(p, w)}" fill="{bc}" opacity="0.55" filter="{D.blur(0.008 * R)}"/>'
         n = 34 if not fem else 26
-        for i in range(n):
-            f = rnd.uniform(0.0, 1.0)
+        for _ in range(n):
+            f = r_.uniform(0.0, 1.0)
             idx = f * (len(p) - 1)
             j = min(len(p) - 2, int(idx))
             q = _lerp(p[j], p[j + 1], idx - j)
             wj = w[j]
-            q = (q[0] + rnd.uniform(-0.3, 0.3) * wj, q[1] + rnd.uniform(-0.6, 0.6) * wj)
+            q = (q[0] + r_.uniform(-0.3, 0.3) * wj, q[1] + r_.uniform(-0.6, 0.6) * wj)
             dx, dy = p[j + 1][0] - p[j][0], p[j + 1][1] - p[j][1]
             base = math.atan2(dy, dx)
             if f < 0.25:
                 base = -math.pi / 2 + side * 0.5
-            ln = rnd.uniform(0.05, 0.1) * R * (0.7 if fem else 1.0)
+            ln = r_.uniform(0.05, 0.1) * R * (0.7 if fem else 1.0)
             dxx, dyy = math.cos(base) * ln, math.sin(base) * ln
-            o += (f'<path d="M{q[0] - dxx * 0.5:.2f},{q[1] - dyy * 0.5:.2f} q{dxx * 0.5:.2f},{dyy * 0.5 - 0.01 * R:.2f} {dxx:.2f},{dyy:.2f}" '
-                  f'stroke="{shade(bc, rnd.uniform(-0.08, 0.12))}" stroke-width="{0.011 * R:.2f}" fill="none" stroke-linecap="round" opacity="0.8"/>')
+            s_ += (f'<path d="M{q[0] - dxx * 0.5:.2f},{q[1] - dyy * 0.5:.2f} q{dxx * 0.5:.2f},{dyy * 0.5 - 0.01 * R:.2f} {dxx:.2f},{dyy:.2f}" '
+                   f'stroke="{shade(bc, r_.uniform(-0.08, 0.12))}" stroke-width="{0.011 * R:.2f}" fill="none" stroke-linecap="round" opacity="0.8"/>')
+        return s_
+
+    o = ""
+    for side, sfx in ((-1, "l"), (1, "r")):
+        base_seed = rnd.random()
+        sc_ = H.S(side * (g["brow_in"] + g["brow_out"]) * 0.5, g["brow_y"], 0.03)
+        if multi:
+            sw = f'<g id="{pid}-kas-{sfx}-sw">'
+            for idx_e, ename in enumerate(ex_list):
+                st_ = '' if idx_e == 0 else ' style="display:none"'
+                sw += f'<g id="{pid}-kas-{sfx}-{ename}"{st_}>{_one(side, EXPR[ename], base_seed)}</g>'
+            inner = sw + "</g>"
+        else:
+            inner = _one(side, ex, base_seed)
+        o += (f'<g id="{pid}-kas-{sfx}" transform="translate({sc_[0]:.2f},{sc_[1]:.2f})">'
+              f'<g transform="translate({-sc_[0]:.2f},{-sc_[1]:.2f})">{inner}</g></g>')
     c = H.S(0, g["brow_y"], 0.03)
     return (f'<g id="{pid}-kas" transform="translate({c[0]:.2f},{c[1]:.2f})"><g transform="translate({-c[0]:.2f},{-c[1]:.2f})">'
             f'{o}</g></g>')
@@ -1642,12 +1761,15 @@ def _p_chest(D, kind, xtra, shirt, vest, hc, C, bw, lx, L, rnd, fem, child, nw, 
 
 
 def portrait(D, pid, x, y, s=1.0, kind="man", lx=-1, expr="neutral", beard=False, turn=0.0, skin=SKIN,
-             light="warm", age=None, seed=None, hair=None):
+             light="warm", age=None, seed=None, hair=None, exprs=None):
     """Head-and-shoulders bust for close-ups, ~900 px tall at s=1, origin bottom-centre of the chest.
 
     ids: {pid} root, {pid}-gogus chest (pivot chest centre, breathing = scaleY), {pid}-bas head (pivot neck),
-    {pid}-goz lids/eyes (blink, pivot eye line), {pid}-bak irises (translate x +-1 = full side glance),
-    {pid}-kas brows, {pid}-agiz mouth (children {pid}-agiz-rest/A/E/I/O/U/MBP/FV/L/WQ/etc), {pid}-yas tear.
+    {pid}-goz lids/eyes (blink, pivot eye line), {pid}-bak irises (translate x/y +-1 = full glance),
+    {pid}-kas brows ({pid}-kas-l / {pid}-kas-r for tilt), {pid}-agiz mouth
+    (children {pid}-agiz-rest/A/E/I/O/U/MBP/FV/L/WQ/etc), {pid}-yas tear.
+    exprs: optional list (or "core"/"all") to embed switchable expression layers ({pid}-kas-l/r-sw, {pid}-kapak,
+    {pid}-mimik, {pid}-agiz-rest-{expr}) driven dynamically by stagekit sh.expr().
     age: None (auto from kind) | adult | child | old.  light: warm | cool | fire.
     """
     shirt, vest, trou, hk, hc, xtra = KINDS[kind]
@@ -1658,6 +1780,8 @@ def portrait(D, pid, x, y, s=1.0, kind="man", lx=-1, expr="neutral", beard=False
     child, old = age == "child", age == "old"
     L = LIGHT.get(light, LIGHT["warm"])
     ex = EXPR.get(expr, EXPR["neutral"])
+    ex_list = _norm_exprs(expr, exprs)
+    multi = len(ex_list) > 1
     g = _fg(age, fem)
     g.update(eye_up=g["eye_up"] * 1.1)
     _vary(g, random.Random(rnd.random()))
@@ -1765,15 +1889,35 @@ def portrait(D, pid, x, y, s=1.0, kind="man", lx=-1, expr="neutral", beard=False
             yy = -0.62 - j * 0.1
             a, b, c_ = H.S(-0.5, yy, 0.02), H.S(0, yy - 0.03, 0.02), H.S(0.5, yy, 0.02)
             fx += f'<path d="M{_p(a)} Q{_p(b)} {_p(c_)}" stroke="{sk_sh}" stroke-width="{0.012 * R:.1f}" fill="none" opacity="0.35"/>'
-    if ex is EXPR["worried"] or ex is EXPR["fear"] or ex is EXPR["sad"]:
-        for j in range(2):
-            yy = -0.55 - j * 0.09
-            a, b, c_ = H.S(-0.22, yy + 0.02, 0.02), H.S(0, yy - 0.02, 0.02), H.S(0.22, yy + 0.02, 0.02)
-            fx += f'<path d="M{_p(a)} Q{_p(b)} {_p(c_)}" stroke="{sk_sh}" stroke-width="{0.012 * R:.1f}" fill="none" opacity="0.3"/>'
-    if ex is EXPR["stern"] or ex is EXPR["worried"]:
-        for sd in (-1, 1):
-            a, b = H.S(sd * 0.07, -0.32, 0.02), H.S(sd * 0.09, -0.18, 0.02)
-            fx += f'<path d="M{_p(a)} L{_p(b)}" stroke="{sk_sh}" stroke-width="{0.016 * R:.1f}" opacity="0.4" filter="{bl(0.005)}"/>'
+    def _mimik_lines(ename):
+        ml = ""
+        if ename in ("worried", "fear", "sad", "surprised"):
+            for j in range(2):
+                yy = -0.55 - j * 0.09
+                a, b, c_ = H.S(-0.24, yy + 0.02, 0.02), H.S(0, yy - 0.025, 0.02), H.S(0.24, yy + 0.02, 0.02)
+                ml += f'<path d="M{_p(a)} Q{_p(b)} {_p(c_)}" stroke="{sk_sh}" stroke-width="{0.013 * R:.1f}" fill="none" opacity="0.34"/>'
+        if ename in ("stern", "worried", "angry", "determined"):
+            op_g = 0.55 if ename == "angry" else 0.4
+            for sd in (-1, 1):
+                a, b = H.S(sd * 0.07, -0.33, 0.02), H.S(sd * 0.09, -0.17, 0.02)
+                ml += f'<path d="M{_p(a)} L{_p(b)}" stroke="{sk_sh}" stroke-width="{0.018 * R:.1f}" opacity="{op_g}" filter="{bl(0.005)}"/>'
+        if ename in ("smile", "happy"):
+            for sd in (-1, 1):
+                nl = [_NP(H, sd * g["nose_w"] * 1.15, g["nose_tip"] + 0.02, 0.0), H.S(sd * 0.37, g["mouth_y"] - 0.11, 0),
+                      H.S(sd * 0.44, g["mouth_y"] + 0.1, 0)]
+                ml += f'<path d="{_open(nl)}" stroke="{sk_sh}" stroke-width="{0.036 * R:.1f}" fill="none" opacity="0.45" filter="{bl(0.012)}"/>'
+                cc = H.S(sd * 0.56, 0.36, 0)
+                ml += f'<ellipse cx="{cc[0]:.1f}" cy="{cc[1]:.1f}" rx="{0.22 * R:.1f}" ry="{0.13 * R:.1f}" fill="#d86854" opacity="{0.22 if ename == "happy" else 0.14}" filter="{bl(0.07)}"/>'
+        return ml
+
+    if multi:
+        fx += f'<g id="{pid}-mimik">'
+        for idx_e, ename in enumerate(ex_list):
+            st_ = '' if idx_e == 0 else ' style="display:none"'
+            fx += f'<g id="{pid}-mimik-{ename}"{st_}>{_mimik_lines(ename)}</g>'
+        fx += "</g>"
+    else:
+        fx += _mimik_lines(expr)
     # painterly skin strokes
     fx += _strands(rnd, 220, _inpoly(r_ + l_), lambda x_, y_: math.pi / 2 + (x_ - H.ox) / R * 0.8, (0.06 * R, 0.16 * R),
                    (0.015 * R, 0.035 * R), [shade(skin_l, 0.06), shade(skin_l, -0.06), mix(skin_l, "#d07060", 0.2)], 0.16, 0.4)
@@ -1820,15 +1964,15 @@ def portrait(D, pid, x, y, s=1.0, kind="man", lx=-1, expr="neutral", beard=False
         b_ = H.S(side * 0.06, g["mouth_y"] - g["lip_up"] - 0.01, 0.05)
         hd += f'<path d="M{_p(a)} L{_p(b_)}" stroke="{shade(skin_l, 0.08 if side == -ns else -0.1)}" stroke-width="{0.016 * R:.1f}" opacity="0.35" filter="{bl(0.006)}"/>'
     # eyes
-    under, gz, lids = _eyes_hi(D, pid, H, g, ex, skin_l, iris_c, lx, L, rnd, fem, child, old)
+    under, gz, lids = _eyes_hi(D, pid, H, g, ex, skin_l, iris_c, lx, L, rnd, fem, child, old, ex_list=ex_list)
     hd += under + gz + lids
-    hd += _brows_hi(D, pid, H, g, ex, hair, skin_l, fem, rnd, kind)
+    hd += _brows_hi(D, pid, H, g, ex, hair, skin_l, fem, rnd, kind, ex_list=ex_list)
     # beard / mouth / moustache
     if beard:
         bb_ = (hbb[0] - 0.3 * R, H.Y(-0.4), hbb[2] + 0.3 * R, H.Y(2.7))
         hd += _lit_group(D, f"{pid}-sakal", _beard(D, H, g, kind, bcol, lx, True, rnd=random.Random(rnd.random())), bb_, lx, L, 0.8)
     hd += _mouth_group(D, pid, H, g, ex, skin_l, fem, child, lx, 1.0, hi=True,
-                       keys=("rest", "A", "E", "I", "O", "U", "MBP", "FV", "L", "WQ", "etc"), light=L)
+                       keys=("rest", "A", "E", "I", "O", "U", "MBP", "FV", "L", "WQ", "etc"), light=L, ex_list=ex_list)
     if beard:
         hd += _lit_group(D, f"{pid}-biyik", _moustache(D, H, g, bcol, lx, True), (hbb[0], H.Y(0.3), hbb[2], H.Y(1.1)), lx, L, 0.8)
     # tear (hidden)
